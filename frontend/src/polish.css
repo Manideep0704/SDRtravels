@@ -3528,6 +3528,98 @@ td {
   color: var(--text-main);
 }
 
+/* Cab Fare & Tariff Popup Modal */
+.cab-price-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 224, 102, 0.55);
+  background: rgba(255, 224, 102, 0.16);
+  color: #ffe066;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.cab-price-trigger:hover {
+  background: rgba(255, 224, 102, 0.28);
+  transform: translateY(-1px);
+}
+
+.cab-price-modal {
+  max-width: 500px;
+}
+
+.cab-price-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cab-price-section h3 {
+  font-family: Manrope, sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #082e69;
+  margin: 0;
+}
+
+.cab-price-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cab-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f5f9ff;
+  border: 1px solid var(--border-subtle);
+}
+
+.cab-price-row strong {
+  display: block;
+  font-size: 14px;
+  color: var(--text-main);
+}
+
+.cab-price-row small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.cab-price-badge {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e0edff;
+  color: #0f56b3;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cab-price-badge.is-contact {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.cab-price-note {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .offer-modal-item p {
   font-size: 13px;
   color: var(--text-muted);

@@ -1218,6 +1218,16 @@ function TransferPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [created, setCreated] = useState(null)
+  const [showPriceModal, setShowPriceModal] = useState(true)
+
+  useEffect(() => {
+    if (!showPriceModal) return
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setShowPriceModal(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [showPriceModal])
 
   const swapPlaces = () => {
     setFromPlace(toPlace)
@@ -1273,9 +1283,80 @@ function TransferPage() {
             <span><ShieldCheck size={14} /> Verified Drivers</span>
             <span><Car size={14} /> Clean AC Vehicles</span>
             <span><Phone size={14} /> Instant Travel Desk Callback</span>
+            <button type="button" className="cab-price-trigger" onClick={() => setShowPriceModal(true)}>
+              <Tag size={14} /> View Price List
+            </button>
           </div>
         </div>
       </section>
+
+      {showPriceModal && !created && (
+        <div
+          className="offer-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cab-price-modal-title"
+          onClick={() => setShowPriceModal(false)}
+        >
+          <div className="offer-modal cab-price-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="offer-modal-head">
+              <span id="cab-price-modal-title"><Car size={16} /> Cab Fare &amp; Tariff List</span>
+              <button
+                type="button"
+                className="offer-modal-close"
+                aria-label="Close price list"
+                onClick={() => setShowPriceModal(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="offer-modal-body">
+              <div className="cab-price-section">
+                <h3>Outstation Rates (Per km)</h3>
+                <div className="cab-price-list">
+                  {CAB_FLEET.map((cab) => (
+                    <div key={cab.id} className="cab-price-row">
+                      <div>
+                        <strong>{cab.label}</strong>
+                        <small>{cab.seats} · {cab.note}</small>
+                      </div>
+                      <span className={`cab-price-badge${cab.id === 'Tempo Traveller' ? ' is-contact' : ''}`}>
+                        {cab.rate}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="cab-price-section">
+                <h3>City ↔ Airport Fixed Rates</h3>
+                <div className="cab-price-list">
+                  {AIRPORT_SLABS.map((slab) => (
+                    <div key={slab.id} className="cab-price-row">
+                      <div>
+                        <strong>{slab.label}</strong>
+                      </div>
+                      <span className="cab-price-badge">{slab.price}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="cab-price-note">
+                  Fixed airport rates apply to Sedan, SUV, and Innova Crysta. For Tempo Traveller, please contact admin.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="button button-dark"
+                style={{ width: '100%' }}
+                onClick={() => setShowPriceModal(false)}
+              >
+                Got it, Book a Cab <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <section className="form-page container">
         {created ? (
