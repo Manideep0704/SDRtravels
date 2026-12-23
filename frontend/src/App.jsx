@@ -1202,7 +1202,17 @@ function TransferPage() {
   const [fromPlace, setFromPlace] = useState(searchParams.get('from') || '')
   const [toPlace, setToPlace] = useState(searchParams.get('to') || '')
   const [travelDate, setTravelDate] = useState(searchParams.get('date') || '')
+  const [pickupTime, setPickupTime] = useState('')
   const [returnDate, setReturnDate] = useState('')
+  const formatPickupTime = (val) => {
+    if (!val) return 'Not selected'
+    const [hStr, mStr] = val.split(':')
+    const h = Number(hStr)
+    if (Number.isNaN(h)) return val
+    const suffix = h >= 12 ? 'PM' : 'AM'
+    const hour12 = h % 12 || 12
+    return `${hour12}:${mStr || '00'} ${suffix}`
+  }
   const [vehicleType, setVehicleType] = useState('SUV')
   const [isAirportTransfer, setIsAirportTransfer] = useState(() =>
     /airport/i.test(`${searchParams.get('from') || ''} ${searchParams.get('to') || ''}`)
@@ -1318,9 +1328,10 @@ function TransferPage() {
     const fareNote = isAirportTransfer
       ? `Airport Transfer (${selectedSlab?.label}): ${effectiveFareLabel}`
       : `Rate: ${effectiveFareLabel}`
+    const timeNote = pickupTime ? `Pickup Time: ${formatPickupTime(pickupTime)}` : ''
     const landmarkNote = pickupLandmark.trim() ? `Landmark: ${pickupLandmark.trim()}` : ''
     const pinNote = pickupPinUrl ? `Pickup GPS: ${pickupPinUrl}` : ''
-    const combinedNotes = [fareNote, landmarkNote, pinNote, userNotes].filter(Boolean).join(' | ').slice(0, 500)
+    const combinedNotes = [timeNote, fareNote, landmarkNote, pinNote, userNotes].filter(Boolean).join(' | ').slice(0, 500)
     try {
       const res = await api.createTransfer({
         name: String(data.get('name') || '').trim(),
@@ -1614,6 +1625,10 @@ function TransferPage() {
                   <span><CalendarDays size={14} /> Pickup date</span>
                   <input type="date" value={travelDate} onChange={(e) => setTravelDate(e.target.value)} required min="2026-01-01" />
                 </label>
+                <label className="cab-input-box">
+                  <span><Clock3 size={14} /> Pickup time</span>
+                  <input type="time" value={pickupTime} onChange={(e) => setPickupTime(e.target.value)} required />
+                </label>
                 {tripType === 'Two Way' && (
                   <label className="cab-input-box">
                     <span><CalendarDays size={14} /> Return date</span>
@@ -1727,7 +1742,7 @@ function TransferPage() {
                 <label>Email address<input name="email" type="email" required placeholder="you@example.com" maxLength="254" /></label>
                 <label>Mobile number<div className="phone-input"><span>+91</span><input name="mobile" type="tel" required placeholder="98765 43210" maxLength="15" /></div></label>
               </div>
-              <label className="full-field">Pickup time &amp; notes <span className="optional-label">OPTIONAL</span><textarea name="notes" rows="3" placeholder="Flight/train number, preferred pickup time, or luggage notes." maxLength="500" /></label>
+              <label className="full-field">Special notes <span className="optional-label">OPTIONAL</span><textarea name="notes" rows="3" placeholder="Flight/train number, extra stops, or luggage notes." maxLength="500" /></label>
               {error && <p className="form-error">{error}</p>}
               <button className="button button-dark cab-submit-btn" disabled={submitting}>
                 {submitting ? 'Sending request…' : 'Request Cab Booking'} <ArrowRight size={17} />
@@ -1753,6 +1768,7 @@ function TransferPage() {
               </div>
               <div className="cab-summary-rows">
                 <div><span>Pickup Date</span><strong>{travelDate ? new Date(`${travelDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not selected'}</strong></div>
+                <div><span>Pickup Time</span><strong>{formatPickupTime(pickupTime)}</strong></div>
                 {tripType === 'Two Way' && (
                   <div><span>Return Date</span><strong>{returnDate ? new Date(`${returnDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not selected'}</strong></div>
                 )}
