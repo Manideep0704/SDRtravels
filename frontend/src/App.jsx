@@ -1487,46 +1487,23 @@ function TransferPage() {
 
               <div className="cab-route-grid">
                 <label className="cab-input-box">
-                  <span style={{ justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: 6 }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><MapPin size={14} /> Pickup location</span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                  <span className="cab-pickup-head">
+                    <span className="cab-pickup-title"><MapPin size={14} /> Pickup location</span>
+                    <span className="cab-pickup-actions">
                       <button
                         type="button"
+                        className={`cab-mini-btn${showMapPicker ? ' is-active' : ''}`}
                         onClick={() => setShowMapPicker((v) => !v)}
-                        style={{
-                          border: 'none',
-                          background: 'transparent',
-                          color: '#475569',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          textTransform: 'none',
-                          letterSpacing: 0,
-                          padding: 0,
-                          cursor: 'pointer',
-                        }}
                       >
                         {showMapPicker ? 'Hide map' : 'Pin on map'}
                       </button>
                       <button
                         type="button"
+                        className="cab-mini-btn is-primary"
                         onClick={fetchDeviceLocation}
                         disabled={locating}
-                        style={{
-                          border: 'none',
-                          background: 'transparent',
-                          color: '#0f56b3',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          textTransform: 'none',
-                          letterSpacing: 0,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          padding: 0,
-                          cursor: locating ? 'wait' : 'pointer',
-                        }}
                       >
-                        <Navigation size={12} /> {locating ? 'Locating…' : 'Use my location'}
+                        <Navigation size={11} /> {locating ? 'Locating…' : 'Use GPS'}
                       </button>
                     </span>
                   </span>
@@ -1560,48 +1537,77 @@ function TransferPage() {
                   />
                 </label>
               </div>
-              {showMapPicker && (
-                <div style={{ marginTop: -2, marginBottom: 12, padding: 10, borderRadius: 12, background: '#f8fafc', border: '1px solid #d7e3f4' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                    <strong style={{ fontSize: '0.82rem', color: '#0f2d5c' }}>Pin exact pickup spot for the driver</strong>
-                    <small style={{ fontSize: '0.75rem', color: '#64748b' }}>Tap the map or drag the blue pin to your exact gate / building</small>
+              {(showMapPicker || pickupPinUrl) && (
+                <div className="cab-pin-card">
+                  <div className="cab-pin-card-head">
+                    <div className="cab-pin-card-title">
+                      <strong>Exact Pickup Pin</strong>
+                      <small>
+                        {pickupPinUrl
+                          ? 'Drag the pin to your gate or entrance for accurate pickup'
+                          : 'Tap anywhere on the map or use GPS to place your pin'}
+                      </small>
+                    </div>
+                    <div className="cab-pin-card-actions">
+                      {pickupPinUrl && (
+                        <>
+                          <span className="cab-pin-status"><Check size={12} /> GPS Attached</span>
+                          <a href={pickupPinUrl} target="_blank" rel="noreferrer" className="cab-pin-maplink">
+                            Open in Maps <ArrowUpRight size={12} />
+                          </a>
+                          <button
+                            type="button"
+                            className="cab-pin-remove"
+                            onClick={() => {
+                              setPickupPinUrl('')
+                              setPickupCoords(null)
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <PickupMapPicker
-                    coords={pickupCoords}
-                    onPick={(lat, lon) => applyPinnedCoords(lat, lon, 'Exact pickup pin updated')}
+
+                  {showMapPicker && (
+                    <div className="cab-pin-mapwrap">
+                      <PickupMapPicker
+                        coords={pickupCoords}
+                        onPick={(lat, lon) => applyPinnedCoords(lat, lon, 'Exact pickup pin updated')}
+                      />
+                    </div>
+                  )}
+
+                  {pickupPinUrl && fromPlace && (
+                    <div className="cab-pin-address">
+                      <MapPin size={14} />
+                      <span>{fromPlace}</span>
+                    </div>
+                  )}
+
+                  <label className="cab-pin-landmark">
+                    <span>Landmark / House / Gate No.</span>
+                    <input
+                      value={pickupLandmark}
+                      onChange={(e) => setPickupLandmark(e.target.value)}
+                      placeholder="e.g. Plot 42, Opp. Metro Pillar 1732, Main Gate"
+                      maxLength="150"
+                    />
+                  </label>
+                </div>
+              )}
+              {!showMapPicker && !pickupPinUrl && (
+                <label className="cab-input-box" style={{ marginBottom: 12 }}>
+                  <span><MapPin size={14} /> House / Flat / Gate / Landmark <small style={{ fontWeight: 500, color: '#94a3b8', marginLeft: 4 }}>OPTIONAL</small></span>
+                  <input
+                    value={pickupLandmark}
+                    onChange={(e) => setPickupLandmark(e.target.value)}
+                    placeholder="e.g. Plot 42, Opp. Metro Pillar 1732, Main Gate"
+                    maxLength="150"
                   />
-                </div>
+                </label>
               )}
-              {pickupPinUrl && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: -4, marginBottom: 12, padding: '7px 12px', borderRadius: 10, background: '#eef6ff', border: '1px solid #cce0fb', fontSize: '0.8rem', color: '#0b3b82' }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <MapPin size={14} />
-                    <span>Exact GPS pin attached for driver · </span>
-                    <a href={pickupPinUrl} target="_blank" rel="noreferrer" style={{ color: '#0f56b3', fontWeight: 700, textDecoration: 'underline' }}>
-                      Verify on Google Maps
-                    </a>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPickupPinUrl('')
-                      setPickupCoords(null)
-                    }}
-                    style={{ border: 'none', background: 'transparent', color: '#64748b', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
-                  >
-                    Remove pin
-                  </button>
-                </div>
-              )}
-              <label className="cab-input-box" style={{ marginBottom: 12 }}>
-                <span><MapPin size={14} /> House / Flat / Gate / Landmark</span>
-                <input
-                  value={pickupLandmark}
-                  onChange={(e) => setPickupLandmark(e.target.value)}
-                  placeholder="e.g. Plot 42, Opp. Metro Pillar 1732, Main Gate"
-                  maxLength="150"
-                />
-              </label>
 
               <div className="cab-dates-grid">
                 <label className="cab-input-box">

@@ -68,10 +68,8 @@ export default function PickupMapPicker({ coords, onPick }) {
       ref={containerRef}
       style={{
         width: '100%',
-        height: 240,
-        borderRadius: 12,
+        height: 250,
         overflow: 'hidden',
-        border: '1px solid #cbd5e1',
       }}
     />
   )
