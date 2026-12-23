@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { api, authStorage } from './api.js'
 import { formatPrice } from './data.js'
+import PickupMapPicker from './PickupMapPicker.jsx'
 
 function Brand({ light = false }) {
   return (
@@ -1222,6 +1223,9 @@ function TransferPage() {
   const [showPriceModal, setShowPriceModal] = useState(true)
   const [locating, setLocating] = useState(false)
   const [pickupPinUrl, setPickupPinUrl] = useState('')
+  const [pickupCoords, setPickupCoords] = useState(null)
+  const [showMapPicker, setShowMapPicker] = useState(false)
+  const [pickupLandmark, setPickupLandmark] = useState('')
 
   useEffect(() => {
     if (!showPriceModal) return
@@ -1237,58 +1241,63 @@ function TransferPage() {
     setToPlace(fromPlace)
   }
 
+  const applyPinnedCoords = async (latitude, longitude, toastMsg = 'Exact pickup pin updated') => {
+    const mapsUrl = `https://www.google.com/maps?q=${latitude.toFixed(6)},${longitude.toFixed(6)}`
+    setPickupCoords({ lat: latitude, lon: longitude })
+    setPickupPinUrl(mapsUrl)
+    try {
+      const resp = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&addressdetails=1&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`,
+        { headers: { Accept: 'application/json' } }
+      )
+      if (!resp.ok) throw new Error('Reverse geocode failed')
+      const geo = await resp.json()
+      const addr = geo?.address || {}
+      const parts = [
+        addr.house_number,
+        addr.building || addr.amenity,
+        addr.road,
+        addr.neighbourhood || addr.residential,
+        addr.suburb,
+        addr.city || addr.town || addr.village || addr.county,
+        addr.postcode,
+      ].filter(Boolean)
+      const rawLabel = parts.length >= 2
+        ? parts.join(', ')
+        : (geo?.display_name || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`).replace(/,\s*India$/i, '')
+      const label = rawLabel.slice(0, 150)
+      setFromPlace(label)
+      if (/airport/i.test(`${label} ${toPlace}`)) setIsAirportTransfer(true)
+      showToast(toastMsg)
+    } catch {
+      const coordsLabel = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
+      setFromPlace(coordsLabel)
+      showToast('GPS pin saved for driver navigation')
+    }
+  }
+
   const fetchDeviceLocation = () => {
     if (!navigator.geolocation) {
       setError('Location access is not supported by this browser.')
+      setShowMapPicker(true)
       return
     }
     setError('')
     setLocating(true)
+    setShowMapPicker(true)
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
-        const { latitude, longitude } = coords
-        const mapsUrl = `https://www.google.com/maps?q=${latitude.toFixed(6)},${longitude.toFixed(6)}`
-        setPickupPinUrl(mapsUrl)
-        try {
-          const resp = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&addressdetails=1&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`,
-            { headers: { Accept: 'application/json' } }
-          )
-          if (!resp.ok) throw new Error('Reverse geocode failed')
-          const geo = await resp.json()
-          const addr = geo?.address || {}
-          const parts = [
-            addr.house_number,
-            addr.building || addr.amenity,
-            addr.road,
-            addr.neighbourhood || addr.residential,
-            addr.suburb,
-            addr.city || addr.town || addr.village || addr.county,
-            addr.postcode,
-          ].filter(Boolean)
-          const rawLabel = parts.length >= 2
-            ? parts.join(', ')
-            : (geo?.display_name || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`).replace(/,\s*India$/i, '')
-          const label = rawLabel.slice(0, 150)
-          setFromPlace(label)
-          if (/airport/i.test(`${label} ${toPlace}`)) setIsAirportTransfer(true)
-          showToast('Exact address & Google Maps pin added')
-        } catch {
-          const coordsLabel = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
-          setFromPlace(coordsLabel)
-          showToast('GPS pin added for driver navigation')
-        } finally {
-          setLocating(false)
-        }
+        await applyPinnedCoords(coords.latitude, coords.longitude, 'Exact pin placed — drag on map to adjust if needed')
+        setLocating(false)
       },
       (geoErr) => {
         setLocating(false)
         if (geoErr.code === 1) {
-          setError('Location permission denied. Please allow location access or type your pickup location.')
+          setError('Location permission denied. Please tap or drag the pin on the map to set your exact pickup spot.')
         } else if (geoErr.code === 3) {
-          setError('Location request timed out. Please try again or enter pickup manually.')
+          setError('Location request timed out. Please tap your exact pickup spot on the map.')
         } else {
-          setError('Unable to fetch current location. Please enter pickup manually.')
+          setError('Unable to fetch GPS. Please tap your exact pickup spot on the map.')
         }
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
@@ -1309,8 +1318,9 @@ function TransferPage() {
     const fareNote = isAirportTransfer
       ? `Airport Transfer (${selectedSlab?.label}): ${effectiveFareLabel}`
       : `Rate: ${effectiveFareLabel}`
+    const landmarkNote = pickupLandmark.trim() ? `Landmark: ${pickupLandmark.trim()}` : ''
     const pinNote = pickupPinUrl ? `Pickup GPS: ${pickupPinUrl}` : ''
-    const combinedNotes = [fareNote, pinNote, userNotes].filter(Boolean).join(' | ').slice(0, 500)
+    const combinedNotes = [fareNote, landmarkNote, pinNote, userNotes].filter(Boolean).join(' | ').slice(0, 500)
     try {
       const res = await api.createTransfer({
         name: String(data.get('name') || '').trim(),
@@ -1477,29 +1487,48 @@ function TransferPage() {
 
               <div className="cab-route-grid">
                 <label className="cab-input-box">
-                  <span style={{ justifyContent: 'space-between', width: '100%' }}>
+                  <span style={{ justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: 6 }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><MapPin size={14} /> Pickup location</span>
-                    <button
-                      type="button"
-                      onClick={fetchDeviceLocation}
-                      disabled={locating}
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        color: '#0f56b3',
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        textTransform: 'none',
-                        letterSpacing: 0,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        padding: 0,
-                        cursor: locating ? 'wait' : 'pointer',
-                      }}
-                    >
-                      <Navigation size={12} /> {locating ? 'Locating…' : 'Use my location'}
-                    </button>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowMapPicker((v) => !v)}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#475569',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          textTransform: 'none',
+                          letterSpacing: 0,
+                          padding: 0,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {showMapPicker ? 'Hide map' : 'Pin on map'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={fetchDeviceLocation}
+                        disabled={locating}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#0f56b3',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          textTransform: 'none',
+                          letterSpacing: 0,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: 0,
+                          cursor: locating ? 'wait' : 'pointer',
+                        }}
+                      >
+                        <Navigation size={12} /> {locating ? 'Locating…' : 'Use my location'}
+                      </button>
+                    </span>
                   </span>
                   <input
                     value={fromPlace}
@@ -1531,6 +1560,18 @@ function TransferPage() {
                   />
                 </label>
               </div>
+              {showMapPicker && (
+                <div style={{ marginTop: -2, marginBottom: 12, padding: 10, borderRadius: 12, background: '#f8fafc', border: '1px solid #d7e3f4' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                    <strong style={{ fontSize: '0.82rem', color: '#0f2d5c' }}>Pin exact pickup spot for the driver</strong>
+                    <small style={{ fontSize: '0.75rem', color: '#64748b' }}>Tap the map or drag the blue pin to your exact gate / building</small>
+                  </div>
+                  <PickupMapPicker
+                    coords={pickupCoords}
+                    onPick={(lat, lon) => applyPinnedCoords(lat, lon, 'Exact pickup pin updated')}
+                  />
+                </div>
+              )}
               {pickupPinUrl && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: -4, marginBottom: 12, padding: '7px 12px', borderRadius: 10, background: '#eef6ff', border: '1px solid #cce0fb', fontSize: '0.8rem', color: '#0b3b82' }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -1542,13 +1583,25 @@ function TransferPage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setPickupPinUrl('')}
+                    onClick={() => {
+                      setPickupPinUrl('')
+                      setPickupCoords(null)
+                    }}
                     style={{ border: 'none', background: 'transparent', color: '#64748b', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
                   >
                     Remove pin
                   </button>
                 </div>
               )}
+              <label className="cab-input-box" style={{ marginBottom: 12 }}>
+                <span><MapPin size={14} /> House / Flat / Gate / Landmark</span>
+                <input
+                  value={pickupLandmark}
+                  onChange={(e) => setPickupLandmark(e.target.value)}
+                  placeholder="e.g. Plot 42, Opp. Metro Pillar 1732, Main Gate"
+                  maxLength="150"
+                />
+              </label>
 
               <div className="cab-dates-grid">
                 <label className="cab-input-box">
