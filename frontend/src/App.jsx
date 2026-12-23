@@ -1,0 +1,2711 @@
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Bell, CalendarDays, Car, Check, ChevronDown, ChevronLeft, ChevronRight,
+  CircleHelp, Clock3, Compass, Download, Eye, EyeOff, Filter, Globe2, Heart, Instagram, Lock, LogOut, Mail, MapPin,
+  Menu, MessageCircle, Minus, Mountain, Navigation, Pencil, Phone, Plus, Search, ShieldCheck,
+  SlidersHorizontal, Star, Tag, Trash2, Upload, UserPlus, Users, X,
+} from 'lucide-react'
+import { api, authStorage } from './api.js'
+import { formatPrice } from './data.js'
+
+function Brand({ light = false }) {
+  return (
+    <Link to="/" className={`brand ${light ? 'brand-light' : ''}`} aria-label="SDR Tours and Travels home">
+      <img className="brand-logo" src="/logo.png" alt="SDR Travels" />
+      <span className="brand-text">
+        <strong>SDR Tours &amp; Travels</strong>
+        <small>All Over India</small>
+      </span>
+    </Link>
+  )
+}
+
+function PublicLayout({ children }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const location = useLocation()
+  useEffect(() => setMenuOpen(false), [location.pathname])
+  return (
+    <div className="site-shell">
+      <div className="announcement">
+        <span>Tour Packages &amp; Outstation Cabs Across India</span>
+        <span className="announcement-sep">·</span>
+        <a href="tel:+918712414494"><Phone size={12} /> +91 87124 14494</a>
+        <span className="announcement-sep">·</span>
+        <Link to="/track">Track booking <ArrowRight size={12} /></Link>
+      </div>
+      <header className="site-header">
+        <div className="container header-inner">
+          <Brand />
+          <button className="mobile-toggle" aria-label="Toggle navigation" onClick={() => setMenuOpen(!menuOpen)}>
+            {menuOpen ? <X /> : <Menu />}
+          </button>
+          <nav className={`main-nav ${menuOpen ? 'nav-open' : ''}`}>
+            <NavLink to="/packages">Tour Packages</NavLink>
+            <NavLink to="/transfer">Cab Booking</NavLink>
+            <NavLink to="/offers">Offers</NavLink>
+            <a href="/#destinations">Destinations</a>
+            <NavLink to="/track">Track Booking</NavLink>
+            <NavLink to="/contact">Contact</NavLink>
+            <Link to="/admin" className="admin-link">Travel Desk <ArrowUpRight size={14} /></Link>
+          </nav>
+        </div>
+      </header>
+      <main>{children}</main>
+      <footer className="site-footer">
+        <div className="container footer-top">
+          <div className="footer-brand">
+            <Brand light />
+            <p>Guided small-group tours and private transfers across all regions of India.</p>
+            <div className="socials">
+              <a aria-label="Instagram" href="https://instagram.com"><Instagram size={16} /></a>
+              <a aria-label="Email" href="mailto:hello@sdrtours.travel"><Mail size={16} /></a>
+            </div>
+          </div>
+          <div>
+            <p className="footer-heading">Explore</p>
+            <Link to="/packages">All Tour Packages</Link>
+            <Link to="/transfer">Outstation &amp; Airport Cabs</Link>
+            <Link to="/offers">Running Offers</Link>
+            <a href="/#destinations">Destinations</a>
+            <a href="/#how-it-works">How Booking Works</a>
+          </div>
+          <div>
+            <p className="footer-heading">Support</p>
+            <Link to="/track">Track a Booking</Link>
+            <Link to="/policies">Policies &amp; Terms</Link>
+            <Link to="/about">About Us</Link>
+            <Link to="/contact">Contact Us</Link>
+          </div>
+          <div className="footer-note">
+            <p className="footer-heading">Get in Touch</p>
+            <a href="tel:+918712414494">+91 87124 14494</a>
+            <a href="mailto:hello@sdrtours.travel">hello@sdrtours.travel</a>
+            <span>Mon–Sat · 9:30 AM – 6:30 PM IST</span>
+          </div>
+        </div>
+        <div className="container footer-bottom">
+          <span>© 2026 SDR Tours and Travels. All rights reserved.</span>
+          <span>New Delhi · Bengaluru</span>
+        </div>
+      </footer>
+      <a className="whatsapp-float" href="https://wa.me/918712414494" aria-label="Chat with SDR Tours and Travels on WhatsApp">
+        <MessageCircle size={20} />
+      </a>
+    </div>
+  )
+}
+
+function showToast(message) {
+  window.dispatchEvent(new CustomEvent('sdr-toast', { detail: message }))
+}
+
+function ToastHost() {
+  const [message, setMessage] = useState('')
+  useEffect(() => {
+    let timer
+    const onToast = (e) => {
+      setMessage(String(e.detail || ''))
+      clearTimeout(timer)
+      timer = setTimeout(() => setMessage(''), 2600)
+    }
+    window.addEventListener('sdr-toast', onToast)
+    return () => {
+      window.removeEventListener('sdr-toast', onToast)
+      clearTimeout(timer)
+    }
+  }, [])
+  if (!message) return null
+  return <div className="sdr-toast" role="status"><Check size={15} /> {message}</div>
+}
+
+function getSavedIds() {
+  try {
+    return JSON.parse(localStorage.getItem('sdr_saved_packages') || '[]')
+  } catch {
+    return []
+  }
+}
+
+function PackageCard({ item }) {
+  const [saved, setSaved] = useState(() => getSavedIds().includes(item.id))
+
+  const toggleSave = (e) => {
+    e.preventDefault()
+    const current = getSavedIds()
+    const next = current.includes(item.id)
+      ? current.filter((id) => id !== item.id)
+      : [...current, item.id]
+    localStorage.setItem('sdr_saved_packages', JSON.stringify(next))
+    const isNowSaved = !saved
+    setSaved(isNowSaved)
+    showToast(isNowSaved ? `Saved "${item.title}"` : `Removed "${item.title}"`)
+  }
+
+  return (
+    <Link to={`/packages/${item.slug}`} className="package-card">
+      <div className="package-image">
+        <img src={item.image} alt={item.place} loading="lazy" />
+        {item.tag && <span className="image-tag">{item.tag}</span>}
+        <button
+          className={`save-button ${saved ? 'saved' : ''}`}
+          aria-label="Save this trip"
+          onClick={toggleSave}
+        >
+          <Heart size={16} />
+        </button>
+      </div>
+      <div className="package-card-info">
+        <div className="card-eyebrow">
+          <span>{item.region} · {item.category}</span>
+          <span><Star size={13} fill="currentColor" /> {item.rating} <i>({item.reviews})</i></span>
+        </div>
+        <h3>{item.title}</h3>
+        <p className="card-place"><MapPin size={14} />{item.place}</p>
+        {item.dates?.[0] && (
+          <div className="card-next-date">
+            <CalendarDays size={13} />
+            <span>Next: {new Date(`${item.dates[0]}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+          </div>
+        )}
+        <div className="card-meta">
+          <span><Clock3 size={14} />{item.duration.split(' · ')[0]}</span>
+          <span><Users size={14} />{item.group}</span>
+          <strong>₹{formatPrice(item.price)}<small> / person</small></strong>
+        </div>
+      </div>
+    </Link>
+  )
+}
+
+const STORIES = [
+  {
+    quote: '“Everything from the Shimla pickup to our homestay in Langza was handled smoothly. Our guide knew every family in the valley.”',
+    initials: 'AM',
+    author: 'Ananya Mehta',
+    trip: 'Spiti Valley · October 2025',
+  },
+  {
+    quote: '“Well-paced itinerary with zero rush. The private houseboat day and village lunch were the highlights of our trip.”',
+    initials: 'KR',
+    author: 'Karthik Rao',
+    trip: 'Kerala Backwaters · January 2026',
+  },
+  {
+    quote: '“Small group of 9 travellers, clean stays, and transparent pricing. Would gladly travel with SDR again.”',
+    initials: 'NS',
+    author: 'Nandini Sharma',
+    trip: 'Meghalaya · February 2026',
+  },
+]
+
+const HERO_SCENES = [
+  {
+    label: 'Himalayas',
+    place: 'Spiti Valley, Himachal Pradesh',
+    tag: 'High-Altitude Trails · May 2027',
+    image: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2200&q=90',
+  },
+  {
+    label: 'Kerala',
+    place: 'Alappuzha Backwaters, Kerala',
+    tag: 'Houseboats & Canals · Jan 2027',
+    image: 'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=2200&q=90',
+  },
+  {
+    label: 'Meghalaya',
+    place: 'Living Root Bridges, Meghalaya',
+    tag: 'Waterfalls & Forests · Feb 2027',
+    image: 'https://images.unsplash.com/photo-1511497584788-876760111969?auto=format&fit=crop&w=2200&q=90',
+  },
+  {
+    label: 'Rajasthan',
+    place: 'Jaisalmer & Thar Desert, Rajasthan',
+    tag: 'Desert Camps & Forts · Jan 2027',
+    image: 'https://images.unsplash.com/photo-1477587458883-47145ed94245?auto=format&fit=crop&w=2200&q=90',
+  },
+]
+
+function HomePage() {
+  const [searchTab, setSearchTab] = useState('tours')
+  const [sceneIndex, setSceneIndex] = useState(0)
+  const [query, setQuery] = useState('')
+  const [fromPlace, setFromPlace] = useState('')
+  const [toPlace, setToPlace] = useState('')
+  const [transferDate, setTransferDate] = useState('')
+  const [allPackages, setAllPackages] = useState([])
+  const [activeRegion, setActiveRegion] = useState('All')
+  const [destinations, setDestinations] = useState([])
+  const [offers, setOffers] = useState([])
+  const [showOfferPopup, setShowOfferPopup] = useState(false)
+  const [newsletterEmail, setNewsletterEmail] = useState('')
+  const [newsletterMsg, setNewsletterMsg] = useState('')
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    api.getPackages().then(setAllPackages).catch(() => {})
+    api.getDestinations().then(setDestinations).catch(() => {})
+    api.getOffers(true).then((rows) => {
+      setOffers(rows)
+      if (rows.length > 0 && !sessionStorage.getItem('sdr_offer_dismissed')) {
+        setShowOfferPopup(true)
+      }
+    }).catch(() => {})
+  }, [])
+
+  const closeOfferPopup = () => {
+    setShowOfferPopup(false)
+    sessionStorage.setItem('sdr_offer_dismissed', '1')
+  }
+
+  useEffect(() => {
+    const timer = setInterval(() => setSceneIndex((i) => (i + 1) % HERO_SCENES.length), 6000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const activeScene = HERO_SCENES[sceneIndex]
+
+  const regionTabs = ['All', ...new Set(allPackages.map((p) => p.region))]
+  const visiblePackages = (activeRegion === 'All'
+    ? allPackages.filter((p) => p.featured).slice(0, 3)
+    : allPackages.filter((p) => p.region === activeRegion).slice(0, 3))
+
+  const handleNewsletter = async (e) => {
+    e.preventDefault()
+    try {
+      const res = await api.subscribeNewsletter(newsletterEmail)
+      setNewsletterMsg(res.message)
+      setNewsletterEmail('')
+    } catch (err) {
+      setNewsletterMsg(err.message)
+    }
+  }
+
+  return (
+    <PublicLayout>
+      <section className="hero hero-fullscreen">
+        <div className="hero-photo" style={{ backgroundImage: `url('${activeScene.image}')` }} />
+        <div className="hero-shade" />
+        <div className="container hero-content">
+          <div className="hero-copy">
+            <span className="hero-badge">Tour Packages &amp; Outstation Cabs · All Over India</span>
+            <h1>Thoughtful journeys, planned by locals.</h1>
+            <p>Fixed-departure group tours for 6–12 travellers and door-to-door outstation cabs all over India.</p>
+            <div className="hero-actions">
+              <button className="button button-primary" onClick={() => navigate('/packages')}>
+                Explore Tour Packages <ArrowRight size={16} />
+              </button>
+              <Link className="button button-ghost" to="/transfer">Book a Cab</Link>
+            </div>
+          </div>
+          <aside className="hero-highlight-card">
+            <div className="hero-card-top">
+              <span className="hero-card-rating"><Star size={14} fill="currentColor" /> 4.9 / 5</span>
+              <span>Verified Travellers</span>
+            </div>
+            <div className="hero-card-stats">
+              <div><strong>All Over India</strong><span>Guided tours &amp; cabs</span></div>
+              <div><strong>6–12 Guests</strong><span>Small-group comfort</span></div>
+              <div><strong>Zero Fees</strong><span>Pay after confirmation</span></div>
+            </div>
+            <a className="hero-card-call" href="tel:+918712414494">
+              <Phone size={14} /> <span>Travel Desk: <strong>+91 87124 14494</strong></span>
+            </a>
+          </aside>
+        </div>
+        <div className="container hero-bottom-bar">
+          <div className="hero-scene-pills" role="tablist" aria-label="Featured destinations">
+            {HERO_SCENES.map((scene, idx) => (
+              <button
+                type="button"
+                key={scene.label}
+                className={idx === sceneIndex ? 'active' : ''}
+                onClick={() => setSceneIndex(idx)}
+              >
+                <span>0{idx + 1}</span> {scene.label}
+              </button>
+            ))}
+          </div>
+          <span className="hero-scene-meta"><MapPin size={14} /> {activeScene.place} · {activeScene.tag}</span>
+        </div>
+      </section>
+
+      <section className="search-dock container">
+        <div className="search-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={searchTab === 'tours'}
+            className={searchTab === 'tours' ? 'active' : ''}
+            onClick={() => setSearchTab('tours')}
+          >
+            <Compass size={15} /> Tour Packages
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={searchTab === 'transfer'}
+            className={searchTab === 'transfer' ? 'active' : ''}
+            onClick={() => setSearchTab('transfer')}
+          >
+            <Car size={15} /> Cab Booking (Pickup &amp; Drop)
+          </button>
+        </div>
+
+        {searchTab === 'tours' ? (
+          <form onSubmit={(e) => { e.preventDefault(); navigate(`/packages${query ? `?q=${encodeURIComponent(query)}` : ''}`) }}>
+            <label className="search-field">
+              <span className="search-icon"><Search size={18} /></span>
+              <span>
+                <small>Destination or keyword</small>
+                <input placeholder="Search Spiti, Kerala, Meghalaya, Nepal..." value={query} onChange={(e) => setQuery(e.target.value)} />
+              </span>
+            </label>
+            <label className="search-field search-date">
+              <span className="search-icon"><CalendarDays size={18} /></span>
+              <span>
+                <small>Travel window</small>
+                <select defaultValue="">
+                  <option value="">Any departure</option>
+                  <option>January – March 2027</option>
+                  <option>April – June 2027</option>
+                  <option>September – November 2027</option>
+                </select>
+              </span>
+              <ChevronDown size={14} />
+            </label>
+            <button className="button button-dark search-submit">Search Tours <ArrowRight size={16} /></button>
+          </form>
+        ) : (
+          <form
+            className="transfer-search-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const qs = new URLSearchParams()
+              if (fromPlace) qs.set('from', fromPlace)
+              if (toPlace) qs.set('to', toPlace)
+              if (transferDate) qs.set('date', transferDate)
+              navigate(`/transfer${qs.toString() ? `?${qs.toString()}` : ''}`)
+            }}
+          >
+            <label className="search-field">
+              <span className="search-icon"><MapPin size={18} /></span>
+              <span>
+                <small>Pickup location</small>
+                <input placeholder="e.g. Delhi Airport (DEL)" value={fromPlace} onChange={(e) => setFromPlace(e.target.value)} required />
+              </span>
+            </label>
+            <label className="search-field">
+              <span className="search-icon"><Navigation size={18} /></span>
+              <span>
+                <small>Drop-off location</small>
+                <input placeholder="e.g. Manali, Himachal" value={toPlace} onChange={(e) => setToPlace(e.target.value)} required />
+              </span>
+            </label>
+            <label className="search-field search-date">
+              <span className="search-icon"><CalendarDays size={18} /></span>
+              <span>
+                <small>Pickup date</small>
+                <input type="date" value={transferDate} onChange={(e) => setTransferDate(e.target.value)} />
+              </span>
+            </label>
+            <button className="button button-primary search-submit">Request Cab <ArrowRight size={16} /></button>
+          </form>
+        )}
+      </section>
+
+      <section className="trust-strip container">
+        <div><Star size={16} fill="currentColor" /><span><strong>4.9 / 5</strong> Guest Rating</span></div>
+        <div><Users size={16} /><span><strong>6–12 Guests</strong> Small Groups</span></div>
+        <div><ShieldCheck size={16} /><span><strong>Zero</strong> Hidden Fees</span></div>
+        <div><Car size={16} /><span><strong>Door-to-Door</strong> Outstation Cabs</span></div>
+      </section>
+
+      {showOfferPopup && offers.length > 0 && (
+        <div className="offer-modal-backdrop" role="dialog" aria-modal="true" aria-label="Running offers" onClick={closeOfferPopup}>
+          <div className="offer-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="offer-modal-head">
+              <span><Tag size={15} /> Running Offers · SDR Tours &amp; Travels</span>
+              <button type="button" className="offer-modal-close" aria-label="Close offers popup" onClick={closeOfferPopup}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="offer-modal-body">
+              {offers.map((offer) => (
+                <div className="offer-modal-item" key={offer.id}>
+                  <div className="offer-card-top">
+                    <span className="offer-badge">{offer.badge}</span>
+                    {offer.code && <span className="offer-code">Code: {offer.code}</span>}
+                  </div>
+                  <h3>{offer.title}</h3>
+                  {offer.description && <p>{offer.description}</p>}
+                  <Link to={offer.targetPath || '/packages'} className="button button-dark" onClick={closeOfferPopup}>
+                    Claim Offer <ArrowRight size={15} />
+                  </Link>
+                </div>
+              ))}
+              <Link to="/offers" className="text-link" style={{ alignSelf: 'center', marginTop: 4 }} onClick={closeOfferPopup}>
+                View all offers on Offers page <ArrowRight size={14} />
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!showOfferPopup && offers.length > 0 && (
+        <button type="button" className="offer-reopen-pill" onClick={() => setShowOfferPopup(true)}>
+          <Tag size={14} /> {offers.length} Active Offer{offers.length === 1 ? '' : 's'}
+        </button>
+      )}
+
+      <section className="featured-section">
+        <div className="container">
+          <div className="section-heading">
+            <div>
+              <span className="section-label">Popular Departures</span>
+              <h2>Featured Tour Packages</h2>
+            </div>
+            <Link className="text-link" to="/packages">View all packages <ArrowRight size={15} /></Link>
+          </div>
+          <div className="region-pills">
+            {regionTabs.map((r) => (
+              <button
+                type="button"
+                key={r}
+                className={`region-pill ${activeRegion === r ? 'active' : ''}`}
+                onClick={() => setActiveRegion(r)}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <div className="package-grid">
+            {visiblePackages.map((item) => <PackageCard key={item.id} item={item} />)}
+          </div>
+        </div>
+      </section>
+
+      <section className="services-split container">
+        <div className="service-card">
+          <span className="section-label">Guided Group Departures</span>
+          <h3>Fixed-Date Tour Packages</h3>
+          <p>Travel with a small group of 6–12 curious travellers, curated homestays, and an experienced local tour leader.</p>
+          <Link to="/packages" className="button button-dark">Browse Tours <ArrowRight size={15} /></Link>
+        </div>
+        <div className="service-card service-card-accent">
+          <span className="section-label">Outstation &amp; Airport Cabs</span>
+          <h3>Pickup &amp; Drop Cab Service</h3>
+          <p>Need a cab from one city, airport, or railway station to another? Submit your route and our travel desk will call you with a confirmed fare.</p>
+          <Link to="/transfer" className="button button-primary">Book a Cab <ArrowRight size={15} /></Link>
+        </div>
+      </section>
+
+      <section className="destinations-section" id="destinations">
+        <div className="container">
+          <div className="section-heading">
+            <div>
+              <span className="section-label">Destinations</span>
+              <h2>Explore by Region</h2>
+            </div>
+            <p className="heading-note">Choose a region to see upcoming group departures and full itineraries.</p>
+          </div>
+          <div className="destination-grid">
+            {destinations.map((d, i) => (
+              <Link to={`/packages?region=${encodeURIComponent(d.filter)}`} className={`destination-card destination-${i}`} key={d.name}>
+                <img src={d.image} alt={d.name} loading="lazy" />
+                <div className="destination-overlay" />
+                <div className="destination-info">
+                  <span>{d.count}</span>
+                  <h3>{d.name}</h3>
+                  <span className="destination-explore">View tours <ArrowUpRight size={14} /></span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="how-section container" id="how-it-works">
+        <div className="how-left">
+          <span className="section-label">How It Works</span>
+          <h2>Simple, transparent booking in three steps.</h2>
+          <p>No upfront payment is collected online. Submit a request for your preferred departure and our trip coordinator will confirm seat availability and share the final itinerary.</p>
+          <Link to="/packages" className="button button-dark">Explore Packages <ArrowRight size={16} /></Link>
+        </div>
+        <div className="steps-list">
+          <div className="step-item">
+            <span className="step-num">01</span>
+            <span className="step-icon"><Compass size={19} /></span>
+            <div><h3>Choose your package &amp; date</h3><p>Compare day-by-day itineraries, inclusions, and group sizes.</p></div>
+            <ChevronRight size={18} />
+          </div>
+          <div className="step-item">
+            <span className="step-num">02</span>
+            <span className="step-icon"><Users size={19} /></span>
+            <div><h3>Send a booking request</h3><p>Share your group size and contact details. You’ll get a tracking ID immediately.</p></div>
+            <ChevronRight size={18} />
+          </div>
+          <div className="step-item">
+            <span className="step-num">03</span>
+            <span className="step-icon"><Mountain size={19} /></span>
+            <div><h3>Confirm with our team</h3><p>Our coordinator reaches out within one working day to finalize your spot.</p></div>
+            <ChevronRight size={18} />
+          </div>
+        </div>
+      </section>
+
+      <section className="reviews-section">
+        <div className="container">
+          <div className="section-heading">
+            <div>
+              <span className="section-label">Guest Reviews</span>
+              <h2>Trusted by travellers across India</h2>
+            </div>
+          </div>
+          <div className="reviews-grid">
+            {STORIES.map((story) => (
+              <article className="review-card" key={story.author}>
+                <div className="review-stars">★★★★★</div>
+                <blockquote>{story.quote}</blockquote>
+                <div className="review-author">
+                  <span className="avatar">{story.initials}</span>
+                  <div>
+                    <strong>{story.author}</strong>
+                    <small>{story.trip}</small>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="newsletter-section container">
+        <div>
+          <span className="section-label">Departure Alerts</span>
+          <h2>Get notified when new dates open.</h2>
+          <p>Seasonal departure schedules and new routes, sent once a month.</p>
+        </div>
+        <form onSubmit={handleNewsletter}>
+          <label htmlFor="newsletter-email">Email address</label>
+          <div>
+            <input
+              id="newsletter-email"
+              type="email"
+              required
+              placeholder="you@example.com"
+              value={newsletterEmail}
+              onChange={(e) => setNewsletterEmail(e.target.value)}
+            />
+            <button type="submit" className="button button-dark">Subscribe</button>
+          </div>
+          <small>{newsletterMsg || 'Unsubscribe anytime.'}</small>
+        </form>
+      </section>
+    </PublicLayout>
+  )
+}
+
+function PackagesPage() {
+  const [params, setParams] = useSearchParams()
+  const [search, setSearch] = useState(params.get('q') || '')
+  const [region, setRegion] = useState(params.get('region') || 'All places')
+  const [category, setCategory] = useState('Any trip')
+  const [sort, setSort] = useState('Recommended')
+  const [showFilters, setShowFilters] = useState(false)
+  const [rows, setRows] = useState([])
+  const [regions, setRegions] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    api.getPackages().then((all) => {
+      setRegions([...new Set(all.map((p) => p.region))])
+    }).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    const next = new URLSearchParams()
+    if (search) next.set('q', search)
+    if (region !== 'All places') next.set('region', region)
+    setParams(next, { replace: true })
+  }, [search, region, setParams])
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    api.getPackages({ q: search.trim(), region, category, sort })
+      .then((data) => { if (active) setRows(data) })
+      .catch(() => { if (active) setRows([]) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [search, region, category, sort])
+
+  return (
+    <PublicLayout>
+      <section className="cab-hero">
+        <div className="container">
+          <div className="breadcrumbs"><Link to="/">Home</Link><ChevronRight size={13} /><span>Tour Packages</span></div>
+          <span className="section-label">Guided Group Departures</span>
+          <h1>All Tour Packages</h1>
+          <p>Small-group itineraries all over India with local tour leaders, curated stays, and transparent pricing.</p>
+          <div className="cab-trust-pills">
+            <span><Users size={14} /> 6–12 Guests Max</span>
+            <span><ShieldCheck size={14} /> Verified Stays</span>
+            <span><Phone size={14} /> No Hidden Fees</span>
+          </div>
+        </div>
+      </section>
+      <section className="listing-main container">
+        <div className="packages-filter-card">
+          <div className="region-pills" style={{ marginBottom: 0 }}>
+            {['All places', ...regions].map((r) => (
+              <button
+                type="button"
+                key={r}
+                className={`region-pill ${region === r ? 'active' : ''}`}
+                onClick={() => setRegion(r)}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <div className="packages-filter-controls">
+            <label className="table-search">
+              <Search size={15} />
+              <input placeholder="Search destination or package…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+            <label className="pkg-select-box">
+              <Globe2 size={14} />
+              <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                <option>Any trip</option>
+                <option>Domestic</option>
+                <option>International</option>
+              </select>
+            </label>
+            <label className="pkg-select-box">
+              <span>Sort:</span>
+              <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                <option>Recommended</option>
+                <option>Top rated</option>
+                <option>Price: low to high</option>
+                <option>Price: high to low</option>
+              </select>
+            </label>
+            {(search || region !== 'All places' || category !== 'Any trip') && (
+              <button className="clear-filters" onClick={() => { setSearch(''); setRegion('All places'); setCategory('Any trip') }}>Reset</button>
+            )}
+          </div>
+        </div>
+
+        <div className="packages-count-bar">
+          <strong>{rows.length} tour package{rows.length === 1 ? '' : 's'}</strong>
+          <span>{region === 'All places' ? 'Showing all regions' : `Filtered by ${region}`}</span>
+        </div>
+
+        {loading ? (
+          <div className="package-grid listing-grid">
+            {[1, 2, 3].map((n) => (
+              <div className="skeleton-card" key={n}>
+                <div className="skeleton-img shimmer" />
+                <div className="skeleton-body">
+                  <div className="skeleton-line short shimmer" />
+                  <div className="skeleton-line shimmer" />
+                  <div className="skeleton-line medium shimmer" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : rows.length ? (
+          <div className="package-grid listing-grid">{rows.map((item) => <PackageCard key={item.id} item={item} />)}</div>
+        ) : (
+          <div className="empty-state">
+            <span><Search size={22} /></span>
+            <h3>No matching packages</h3>
+            <p>Try adjusting your search or clearing the active filters.</p>
+            <button className="button button-dark" onClick={() => { setSearch(''); setRegion('All places'); setCategory('Any trip') }}>Reset Filters</button>
+          </div>
+        )}
+        <div className="packages-cta-banner">
+          <div>
+            <strong>Need a private cab or custom group itinerary?</strong>
+            <span>Our travel desk can arrange door-to-door cabs or tailor a tour for your family.</span>
+          </div>
+          <div className="hero-actions">
+            <Link to="/transfer" className="button button-dark">Book a Cab <ArrowRight size={15} /></Link>
+            <Link to="/contact" className="button button-primary">Contact Us</Link>
+          </div>
+        </div>
+      </section>
+    </PublicLayout>
+  )
+}
+
+function PackageDetailPage() {
+  const { slug } = useParams()
+  const [item, setItem] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [selectedDate, setSelectedDate] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [lightboxSrc, setLightboxSrc] = useState('')
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    api.getPackage(slug)
+      .then((data) => {
+        if (active) {
+          setItem(data)
+          setSelectedDate(data?.dates?.[0] || '')
+        }
+      })
+      .catch(() => { if (active) setItem(null) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [slug])
+
+  if (loading) {
+    return (
+      <PublicLayout>
+        <div className="container detail-page">
+          <div className="skeleton-line short shimmer" style={{ marginBottom: 14 }} />
+          <div className="skeleton-line medium shimmer" style={{ height: 32, marginBottom: 18 }} />
+          <div className="skeleton-img shimmer" style={{ height: 300, borderRadius: 12 }} />
+        </div>
+      </PublicLayout>
+    )
+  }
+  if (!item) return <PublicLayout><NotFound /></PublicLayout>
+
+  return (
+    <PublicLayout>
+      <div className="container detail-page">
+        <div className="breadcrumbs"><Link to="/packages">Tour Packages</Link><ChevronRight size={13} /><span>{item.place}</span></div>
+        <div className="detail-heading">
+          <div>
+            <span className="section-label">{item.region} · {item.days} Days</span>
+            <h1>{item.title}</h1>
+            <p><MapPin size={16} />{item.place}<span className="detail-rating"><Star size={14} fill="currentColor" /> {item.rating} <small>({item.reviews} reviews)</small></span></p>
+          </div>
+          <button
+            className="share-button"
+            onClick={() => {
+              navigator.clipboard?.writeText(window.location.href)
+              setCopied(true)
+              showToast('Trip link copied to clipboard')
+              setTimeout(() => setCopied(false), 2000)
+            }}
+          >
+            <ArrowUpRight size={16} /> {copied ? 'Link copied' : 'Share'}
+          </button>
+        </div>
+        <div className="detail-gallery">
+          <img className="gallery-main" src={item.image} alt={item.place} onClick={() => setLightboxSrc(item.image)} title="Click to enlarge" />
+          <img src={item.galleryImage || item.image} alt={item.title} onClick={() => setLightboxSrc(item.galleryImage || item.image)} title="Click to enlarge" />
+        </div>
+        {lightboxSrc && (
+          <div className="lightbox-backdrop" onClick={() => setLightboxSrc('')}>
+            <button type="button" className="lightbox-close" aria-label="Close photo" onClick={() => setLightboxSrc('')}><X size={20} /></button>
+            <img src={lightboxSrc} alt={item.title} onClick={(e) => e.stopPropagation()} />
+          </div>
+        )}
+        <div className="detail-layout">
+          <div className="detail-content">
+            <div className="detail-pills">
+              <span><Clock3 size={15} />{item.duration}</span>
+              <span><Users size={15} />Group size: {item.group}</span>
+              <span><MapPin size={15} />{item.region}</span>
+            </div>
+            <p className="detail-description">{item.description}</p>
+            <div className="detail-section">
+              <h2>Trip Highlights</h2>
+              <div className="highlights-grid">
+                {item.highlights.map((h, i) => (
+                  <div key={h}><span className="highlight-num">0{i + 1}</span><p>{h}</p></div>
+                ))}
+              </div>
+            </div>
+            <div className="detail-section itinerary-section">
+              <h2>Day-by-Day Itinerary</h2>
+              <div className="itinerary-list">
+                {item.itinerary.map(([day, title, desc]) => (
+                  <div key={day} className="itinerary-row">
+                    <span>{day}</span>
+                    <div><h3>{title}</h3><p>{desc}</p></div>
+                    <span className="itinerary-dot" />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="includes-block">
+              <h3>What’s Included</h3>
+              <div>
+                <span><Check size={14} /> Handpicked stays &amp; breakfast</span>
+                <span><Check size={14} /> Local tour leader throughout</span>
+                <span><Check size={14} /> All in-trip ground transport</span>
+                <span><Check size={14} /> Small group (max 12 guests)</span>
+              </div>
+              <small>Airfare/rail to the starting point and personal expenses are not included.</small>
+            </div>
+          </div>
+          <aside className="booking-card">
+            <span className="booking-card-label">PER PERSON (TWIN SHARING)</span>
+            <div className="booking-price">₹{formatPrice(item.price)}</div>
+            <p>Final quote confirmed by our coordinator. No online payment required.</p>
+            <label>
+              Select departure date
+              <select id="departure-select" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)}>
+                {item.dates.map((d) => (
+                  <option key={d} value={d}>
+                    {new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={15} />
+            </label>
+            <Link className="button button-dark booking-button" to={`/book/${item.slug}${selectedDate ? `?date=${encodeURIComponent(selectedDate)}` : ''}`}>
+              Request Booking <ArrowRight size={16} />
+            </Link>
+            <div className="booking-trust">
+              <ShieldCheck size={16} />
+              <span>Free cancellation before confirmation.<br /><strong>Reply within 1 working day.</strong></span>
+            </div>
+            <div className="booking-help">
+              <CircleHelp size={15} /><span>Questions? <Link to="/contact">Contact our team</Link></span>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </PublicLayout>
+  )
+}
+
+function BookingPage() {
+  const { slug } = useParams()
+  const [searchParams] = useSearchParams()
+  const initialDate = searchParams.get('date') || ''
+  const navigate = useNavigate()
+  const [item, setItem] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [adults, setAdults] = useState(1)
+  const [children, setChildren] = useState(0)
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    api.getPackage(slug)
+      .then((data) => { if (active) setItem(data) })
+      .catch(() => { if (active) setItem(null) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [slug])
+
+  if (loading) return <PublicLayout><div className="container form-page"><p>Loading trip…</p></div></PublicLayout>
+  if (!item) return <PublicLayout><NotFound /></PublicLayout>
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setError('')
+    const data = new FormData(e.currentTarget)
+    const name = String(data.get('name') || '').trim()
+    const mobile = String(data.get('mobile') || '').replace(/\D/g, '')
+    if (mobile.length < 10) {
+      setError('Enter a valid 10-digit mobile number.')
+      return
+    }
+    setSubmitting(true)
+    try {
+      const booking = await api.createBooking({
+        name,
+        mobile,
+        email: String(data.get('email') || ''),
+        notes: String(data.get('notes') || ''),
+        packageId: item.id,
+        date: String(data.get('date') || item.dates[0]),
+        adults,
+        children,
+      })
+      navigate(`/booking-success/${booking.ref}`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <PublicLayout>
+      <section className="form-page container">
+        <div className="breadcrumbs"><Link to={`/packages/${item.slug}`}>{item.title}</Link><ChevronRight size={13} /><span>Booking Request</span></div>
+        <div className="form-layout">
+          <div className="form-main">
+            <span className="section-label">Booking Request</span>
+            <h1>Reserve your seats</h1>
+            <p className="form-intro">Submit your details below. Our trip coordinator will verify seat availability and follow up with the next steps.</p>
+            <form className="booking-form" onSubmit={submit}>
+              <div className="form-section-heading"><span>01</span><div><h2>Contact Details</h2><p>Used to send your booking confirmation and updates.</p></div></div>
+              <div className="field-grid">
+                <label className="full-field">Full name<input name="name" autoComplete="name" placeholder="e.g. Aarav Mehta" required maxLength="100" /></label>
+                <label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required maxLength="254" /></label>
+                <label>Mobile number<div className="phone-input"><span>+91</span><input name="mobile" type="tel" autoComplete="tel-national" placeholder="98765 43210" required maxLength="15" /></div></label>
+              </div>
+              <div className="form-section-heading count-heading"><span>02</span><div><h2>Travellers</h2><p>Select the number of adults and children in your group.</p></div></div>
+              <div className="counter-row">
+                <span><strong>Adults</strong><small>Ages 12 and up</small></span>
+                <div className="counter">
+                  <button type="button" aria-label="Remove adult" onClick={() => setAdults(Math.max(1, adults - 1))}><Minus size={15} /></button>
+                  <strong>{adults}</strong>
+                  <button type="button" aria-label="Add adult" onClick={() => setAdults(Math.min(12, adults + 1))}><Plus size={15} /></button>
+                </div>
+              </div>
+              <div className="counter-row">
+                <span><strong>Children</strong><small>Under 12</small></span>
+                <div className="counter">
+                  <button type="button" aria-label="Remove child" onClick={() => setChildren(Math.max(0, children - 1))}><Minus size={15} /></button>
+                  <strong>{children}</strong>
+                  <button type="button" aria-label="Add child" onClick={() => setChildren(Math.min(12, children + 1))}><Plus size={15} /></button>
+                </div>
+              </div>
+              <div className="form-section-heading count-heading"><span>03</span><div><h2>Departure &amp; Notes</h2><p>Choose your preferred departure date.</p></div></div>
+              <label className="full-field">
+                Preferred departure
+                <select name="date" defaultValue={initialDate && item.dates.includes(initialDate) ? initialDate : item.dates[0]}>
+                  {item.dates.map((d) => (
+                    <option key={d} value={d}>
+                      {new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="full-field">
+                Special requests <span className="optional-label">OPTIONAL</span>
+                <textarea name="notes" rows="3" placeholder="Dietary requirements, room preferences, or questions." maxLength="500" />
+              </label>
+              <label className="privacy-check">
+                <input type="checkbox" required />
+                <span>I agree that SDR Tours and Travels can contact me regarding this booking request and accept the <Link to="/policies">Booking &amp; Cancellation Policies</Link>.</span>
+              </label>
+              {error && <p className="form-error">{error}</p>}
+              <button className="button button-dark form-submit" disabled={submitting}>
+                {submitting ? 'Submitting…' : 'Submit Request'} <ArrowRight size={17} />
+              </button>
+              <p className="no-payment"><ShieldCheck size={14} /> No payment is charged at this step.</p>
+            </form>
+          </div>
+          <aside className="booking-summary">
+            <img src={item.image} alt="" />
+            <span className="summary-kicker">TRIP SUMMARY</span>
+            <h3>{item.title}</h3>
+            <p><MapPin size={14} />{item.place}</p>
+            <div className="summary-meta"><span><Clock3 size={14} />{item.duration}</span><span><Users size={14} />{item.group}</span></div>
+            <div className="summary-price"><span>Estimated per person</span><strong>₹{formatPrice(item.price)}</strong></div>
+            <div className="summary-foot"><span>Total estimated for {adults + children} traveller{adults + children === 1 ? '' : 's'}: <strong>₹{formatPrice(item.price * (adults + children))}</strong></span></div>
+          </aside>
+        </div>
+      </section>
+    </PublicLayout>
+  )
+}
+
+function SuccessPage() {
+  const { ref } = useParams()
+  const [booking, setBooking] = useState(null)
+  const [pkg, setPkg] = useState(null)
+
+  useEffect(() => {
+    api.getBooking(ref).then((b) => {
+      setBooking(b)
+      return api.getPackage(b.packageId).then(setPkg).catch(() => {})
+    }).catch(() => {})
+  }, [ref])
+
+  return (
+    <PublicLayout>
+      <section className="success-page container">
+        <div className="success-check"><Check size={28} /></div>
+        <span className="section-label">Request Received</span>
+        <h1>Your booking request is submitted</h1>
+        <p className="success-intro">Our coordinator will review seat availability and reach out within one working day.</p>
+        <div className="success-ref">
+          <span>BOOKING REFERENCE</span>
+          <strong>{ref}</strong>
+          <small>Save this reference number to check your request status anytime.</small>
+        </div>
+        {booking && (
+          <div className="success-trip">
+            {pkg && <img src={pkg.image} alt="" />}
+            <div>
+              <small>SELECTED PACKAGE</small>
+              <strong>{booking.packageTitle}</strong>
+              <span><CalendarDays size={14} />{new Date(`${booking.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })} · {booking.adults + booking.children} traveller{booking.adults + booking.children === 1 ? '' : 's'}</span>
+            </div>
+          </div>
+        )}
+        <div className="success-actions">
+          <Link className="button button-dark" to={`/track?ref=${ref}`}>Track Request <ArrowRight size={16} /></Link>
+          <Link className="text-link" to="/packages">Browse more packages <ArrowRight size={15} /></Link>
+        </div>
+      </section>
+    </PublicLayout>
+  )
+}
+
+function TrackPage() {
+  const [params] = useSearchParams()
+  const [ref, setRef] = useState(params.get('ref') || '')
+  const [mobile, setMobile] = useState('')
+  const [booking, setBooking] = useState(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      const found = await api.trackBooking(ref.trim(), mobile)
+      setBooking(found)
+    } catch (err) {
+      setBooking(null)
+      setError(err.message || 'We could not find a booking matching those details.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <PublicLayout>
+      <section className="track-page container">
+        <div className="track-copy">
+          <span className="section-label">Booking Status</span>
+          <h1>Track your booking</h1>
+          <p>Enter your 10-digit mobile number (and optionally your Booking ID) to check the latest status.</p>
+        </div>
+        <div className="track-card">
+          <h2>Check Your Booking</h2>
+          <form onSubmit={submit}>
+            <label>Booking ID <span className="optional-label">OPTIONAL</span><input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="e.g. RB-261210-K4T7NP or TR-261218-..." autoCapitalize="characters" /></label>
+            <label>Mobile number<div className="phone-input"><span>+91</span><input value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="98765 43210" required type="tel" /></div></label>
+            {error && <p className="form-error">{error}</p>}
+            <button className="button button-dark" disabled={loading}>{loading ? 'Checking…' : 'Check Status'} <ArrowRight size={16} /></button>
+          </form>
+        </div>
+        {booking && (
+          <div className="track-result">
+            <div className="result-top">
+              <div><small>REFERENCE</small><strong>{booking.ref}</strong></div>
+              <span className={`status-pill status-${booking.status.toLowerCase()}`}>{booking.status}</span>
+            </div>
+            <h3>{booking.packageTitle}</h3>
+            <div className="result-details">
+              <span><CalendarDays size={15} />{new Date(`${booking.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+              <span><Users size={15} />{booking.adults + booking.children} traveller{booking.adults + booking.children === 1 ? '' : 's'}</span>
+            </div>
+            <p className="result-note">Need to update your group count or departure date? Call us at +91 87124 14494.</p>
+          </div>
+        )}
+      </section>
+    </PublicLayout>
+  )
+}
+
+function AboutPage() {
+  return (
+    <PublicLayout>
+      <section className="editorial-page container">
+        <span className="section-label">About Us</span>
+        <h1>Built around local expertise and small groups.</h1>
+        <div className="editorial-image" />
+        <div className="editorial-copy">
+          <h2>Travel with people who know the region firsthand.</h2>
+          <div>
+            <p>SDR Tours and Travels operates small-group journeys and private transfers all over India.</p>
+            <p>Every route is designed with local hosts, vetted drivers, and realistic daily pacing—so you never feel rushed through a checklist.</p>
+            <Link className="button button-dark" to="/packages">View Tour Packages <ArrowRight size={16} /></Link>
+          </div>
+        </div>
+      </section>
+    </PublicLayout>
+  )
+}
+
+function ContactPage() {
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setError('')
+    const data = new FormData(e.currentTarget)
+    try {
+      await api.submitContact({
+        name: String(data.get('name') || ''),
+        email: String(data.get('email') || ''),
+        message: String(data.get('message') || ''),
+      })
+      setSent(true)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  return (
+    <PublicLayout>
+      <section className="contact-page container">
+        <div>
+          <span className="section-label">Contact</span>
+          <h1>Talk to our trip team</h1>
+          <p>Questions about group departures, private family tours, or custom itineraries? Send us a message or call Monday to Saturday.</p>
+          <a className="contact-email" href="mailto:hello@sdrtours.travel">hello@sdrtours.travel <ArrowUpRight size={16} /></a>
+        </div>
+        <form className="contact-form" onSubmit={submit}>
+          {sent ? (
+            <div className="contact-sent">
+              <span><Check size={21} /></span>
+              <h2>Message sent</h2>
+              <p>Thank you for reaching out. Our team will reply within one working day.</p>
+            </div>
+          ) : (
+            <>
+              <label>Your name<input name="name" required placeholder="Full name" /></label>
+              <label>Email address<input name="email" required type="email" placeholder="you@example.com" /></label>
+              <label>Message<textarea name="message" required rows="4" placeholder="Tell us which trip or dates you’re interested in…" /></label>
+              {error && <p className="form-error">{error}</p>}
+              <button className="button button-dark">Send Message <ArrowRight size={16} /></button>
+            </>
+          )}
+        </form>
+      </section>
+    </PublicLayout>
+  )
+}
+
+const CAB_FLEET = [
+  { id: 'Sedan', label: 'Sedan', seats: 'Up to 4 seats', note: 'Dzire, Etios or similar' },
+  { id: 'SUV / Innova', label: 'SUV / Innova', seats: 'Up to 6 seats', note: 'Innova Crysta, Ertiga' },
+  { id: 'Tempo Traveller', label: 'Tempo Traveller', seats: '7–14 seats', note: 'Group & family travel' },
+]
+
+function TransferPage() {
+  const [searchParams] = useSearchParams()
+  const [tripType, setTripType] = useState(searchParams.get('tripType') === 'Two Way' ? 'Two Way' : 'One Way')
+  const [fromPlace, setFromPlace] = useState(searchParams.get('from') || '')
+  const [toPlace, setToPlace] = useState(searchParams.get('to') || '')
+  const [travelDate, setTravelDate] = useState(searchParams.get('date') || '')
+  const [returnDate, setReturnDate] = useState('')
+  const [vehicleType, setVehicleType] = useState('SUV / Innova')
+  const [passengers, setPassengers] = useState(2)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [created, setCreated] = useState(null)
+
+  const swapPlaces = () => {
+    setFromPlace(toPlace)
+    setToPlace(fromPlace)
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setError('')
+    const data = new FormData(e.currentTarget)
+    const mobile = String(data.get('mobile') || '').replace(/\D/g, '')
+    if (mobile.length < 10) {
+      setError('Enter a valid 10-digit mobile number.')
+      return
+    }
+    setSubmitting(true)
+    try {
+      const res = await api.createTransfer({
+        name: String(data.get('name') || '').trim(),
+        email: String(data.get('email') || '').trim(),
+        mobile,
+        fromPlace: fromPlace.trim(),
+        toPlace: toPlace.trim(),
+        tripType,
+        travelDate,
+        returnDate: tripType === 'Two Way' ? returnDate : null,
+        passengers,
+        vehicleType,
+        notes: String(data.get('notes') || '').trim(),
+      })
+      setCreated(res)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <PublicLayout>
+      <section className="cab-hero">
+        <div className="container">
+          <div className="breadcrumbs"><Link to="/">Home</Link><ChevronRight size={13} /><span>Cab Booking</span></div>
+          <span className="section-label">Outstation &amp; Airport Cabs</span>
+          <h1>Book a private cab</h1>
+          <p>Door-to-door pickup and drop all over India with verified drivers and transparent fares.</p>
+          <div className="cab-trust-pills">
+            <span><ShieldCheck size={14} /> Verified Drivers</span>
+            <span><Car size={14} /> Clean AC Vehicles</span>
+            <span><Phone size={14} /> Instant Travel Desk Callback</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="form-page container">
+        {created ? (
+          <div className="success-page">
+            <div className="success-check"><Check size={28} /></div>
+            <span className="section-label">Request Received</span>
+            <h1>Cab booking request sent</h1>
+            <p className="success-intro">Our travel desk has received your route from <strong>{created.fromPlace}</strong> to <strong>{created.toPlace}</strong> and will contact you shortly with cab availability and fare details.</p>
+            <div className="success-ref">
+              <span>{created.tripType === 'Two Way' ? 'ROUND TRIP' : 'ONE WAY'} BOOKING ID</span>
+              <strong>{created.ref}</strong>
+              <small>We will call or message you on +91 {created.mobile}.{created.returnDate ? ` Return: ${created.returnDate}.` : ''}</small>
+            </div>
+            <div className="success-actions">
+              <Link className="button button-dark" to={`/track?ref=${created.ref}`}>Track Booking <ArrowRight size={16} /></Link>
+              <button className="text-link" style={{ background: 'none', border: 'none', borderBottom: '1px solid rgba(20,61,122,0.35)' }} onClick={() => setCreated(null)}>Book Another Cab</button>
+            </div>
+          </div>
+        ) : (
+          <div className="cab-layout">
+            <form className="cab-form-card" onSubmit={submit}>
+              <div className="cab-card-head">
+                <div>
+                  <h2>1. Route &amp; Trip Type</h2>
+                  <p>Choose One Way or Round Trip and enter your pickup and drop locations.</p>
+                </div>
+                <div className="trip-type-toggle" role="radiogroup" aria-label="Trip type">
+                  {['One Way', 'Two Way'].map((mode) => (
+                    <button
+                      type="button"
+                      key={mode}
+                      className={tripType === mode ? 'active' : ''}
+                      onClick={() => setTripType(mode)}
+                    >
+                      {mode === 'One Way' ? 'One Way' : 'Round Trip'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="cab-route-grid">
+                <label className="cab-input-box">
+                  <span><MapPin size={14} /> Pickup location</span>
+                  <input value={fromPlace} onChange={(e) => setFromPlace(e.target.value)} required placeholder="e.g. Delhi Airport (DEL)" maxLength="150" />
+                </label>
+                <button type="button" className="cab-swap-btn" onClick={swapPlaces} title="Swap pickup and drop" aria-label="Swap pickup and drop">
+                  <ArrowLeftRight size={16} />
+                </button>
+                <label className="cab-input-box">
+                  <span><Navigation size={14} /> Drop location</span>
+                  <input value={toPlace} onChange={(e) => setToPlace(e.target.value)} required placeholder="e.g. Manali, Himachal Pradesh" maxLength="150" />
+                </label>
+              </div>
+
+              <div className="cab-dates-grid">
+                <label className="cab-input-box">
+                  <span><CalendarDays size={14} /> Pickup date</span>
+                  <input type="date" value={travelDate} onChange={(e) => setTravelDate(e.target.value)} required min="2026-01-01" />
+                </label>
+                {tripType === 'Two Way' && (
+                  <label className="cab-input-box">
+                    <span><CalendarDays size={14} /> Return date</span>
+                    <input type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} required min={travelDate || '2026-01-01'} />
+                  </label>
+                )}
+                <div className="cab-pax-box">
+                  <div>
+                    <strong>Travellers</strong>
+                    <small>Total seats needed</small>
+                  </div>
+                  <div className="counter">
+                    <button type="button" aria-label="Remove passenger" onClick={() => setPassengers(Math.max(1, passengers - 1))}><Minus size={15} /></button>
+                    <strong>{passengers}</strong>
+                    <button type="button" aria-label="Add passenger" onClick={() => setPassengers(Math.min(30, passengers + 1))}><Plus size={15} /></button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="cab-section-divider" />
+
+              <div className="cab-subhead">
+                <h2>2. Choose Cab Type</h2>
+                <p>Select the vehicle size that fits your group and luggage.</p>
+              </div>
+              <div className="cab-fleet-grid">
+                {CAB_FLEET.map((cab) => (
+                  <button
+                    type="button"
+                    key={cab.id}
+                    className={`cab-fleet-option ${vehicleType === cab.id ? 'selected' : ''}`}
+                    onClick={() => setVehicleType(cab.id)}
+                  >
+                    <div className="cab-fleet-top">
+                      <Car size={18} />
+                      <strong>{cab.label}</strong>
+                    </div>
+                    <span>{cab.seats}</span>
+                    <small>{cab.note}</small>
+                  </button>
+                ))}
+              </div>
+
+              <div className="cab-section-divider" />
+
+              <div className="cab-subhead">
+                <h2>3. Contact Details</h2>
+                <p>Our travel desk will call you on this number to confirm the cab and fare.</p>
+              </div>
+              <div className="field-grid">
+                <label className="full-field">Full name<input name="name" required placeholder="e.g. Vikram Nair" maxLength="100" /></label>
+                <label>Email address<input name="email" type="email" required placeholder="you@example.com" maxLength="254" /></label>
+                <label>Mobile number<div className="phone-input"><span>+91</span><input name="mobile" type="tel" required placeholder="98765 43210" maxLength="15" /></div></label>
+              </div>
+              <label className="full-field">Pickup time &amp; notes <span className="optional-label">OPTIONAL</span><textarea name="notes" rows="3" placeholder="Flight/train number, preferred pickup time, or luggage notes." maxLength="500" /></label>
+              {error && <p className="form-error">{error}</p>}
+              <button className="button button-dark cab-submit-btn" disabled={submitting}>
+                {submitting ? 'Sending request…' : 'Request Cab Booking'} <ArrowRight size={17} />
+              </button>
+              <p className="no-payment"><ShieldCheck size={14} /> No advance payment required. Pay after confirmation.</p>
+            </form>
+
+            <aside className="cab-summary-card">
+              <div className="cab-summary-head">
+                <span className="summary-kicker">TRIP SUMMARY</span>
+                <span className="cab-trip-badge">{tripType === 'Two Way' ? 'Round Trip' : 'One Way'}</span>
+              </div>
+              <div className="cab-summary-route">
+                <div>
+                  <small>PICKUP</small>
+                  <strong>{fromPlace || 'Select pickup city / airport'}</strong>
+                </div>
+                <div className="cab-route-line" />
+                <div>
+                  <small>DROP</small>
+                  <strong>{toPlace || 'Select drop location'}</strong>
+                </div>
+              </div>
+              <div className="cab-summary-rows">
+                <div><span>Pickup Date</span><strong>{travelDate ? new Date(`${travelDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not selected'}</strong></div>
+                {tripType === 'Two Way' && (
+                  <div><span>Return Date</span><strong>{returnDate ? new Date(`${returnDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not selected'}</strong></div>
+                )}
+                <div><span>Cab Type</span><strong>{vehicleType}</strong></div>
+                <div><span>Travellers</span><strong>{passengers} {passengers === 1 ? 'person' : 'people'}</strong></div>
+              </div>
+              <div className="cab-summary-perks">
+                <span><Check size={14} /> Verified &amp; licensed driver</span>
+                <span><Check size={14} /> Instant Booking ID on submit</span>
+                <span><Check size={14} /> Direct callback from +91 87124 14494</span>
+                <Link to="/policies" className="text-link" style={{ marginTop: 6 }}>View cab &amp; cancellation policies <ArrowRight size={13} /></Link>
+              </div>
+            </aside>
+          </div>
+        )}
+      </section>
+    </PublicLayout>
+  )
+}
+
+function AdminLayout({ children, pendingCount, newTransfersCount, adminUser, onLogout }) {
+  const [menu, setMenu] = useState(false)
+  const [collapsed, setCollapsed] = useState(true)
+  const location = useLocation()
+  const isSuperAdmin = adminUser?.role === 'super_admin'
+  const operationsNav = [
+    ['/admin', 'Overview', Compass],
+    ['/admin/bookings', 'Tour Bookings', CalendarDays],
+    ['/admin/transfers', 'Cab Bookings', Car],
+  ]
+  const manageNav = [
+    ...(isSuperAdmin
+      ? [
+          ['/admin/packages', 'Packages', Mountain],
+          ['/admin/offers', 'Offers', Tag],
+          ['/admin/agents', 'Agents', UserPlus],
+        ]
+      : []),
+    ['/admin/customers', 'Customers', Users],
+    ...(isSuperAdmin ? [['/admin/settings', 'Settings', SlidersHorizontal]] : []),
+  ]
+  const allNav = [...operationsNav, ...manageNav]
+  const activeSection = allNav.find(([to], idx) => (idx === 0 ? location.pathname === '/admin' : location.pathname.startsWith(to)))?.[1] || 'Overview'
+  return (
+    <div className="admin-shell">
+      <aside className={`admin-sidebar ${collapsed ? 'collapsed' : ''} ${menu ? 'sidebar-open' : ''}`}>
+        <div className="admin-brand-row">
+          <Brand />
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand menu' : 'Collapse menu'}
+            onClick={() => setCollapsed((c) => !c)}
+          >
+            {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+          </button>
+          <button className="mobile-toggle" onClick={() => setMenu(false)}><X /></button>
+        </div>
+        <div className="workspace-label">OPERATIONS</div>
+        <nav>
+          {operationsNav.map(([to, label, Icon], i) => (
+            <NavLink end={i === 0} to={to} key={to} title={label} className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}>
+              <span className="admin-nav-icon"><Icon size={17} /></span>
+              <span className="admin-nav-label">{label}</span>
+              {label === 'Tour Bookings' && pendingCount > 0 && <b>{pendingCount}</b>}
+              {label === 'Cab Bookings' && newTransfersCount > 0 && <b className="badge-alert">{newTransfersCount}</b>}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="workspace-label" style={{ marginTop: 18 }}>MANAGEMENT</div>
+        <nav>
+          {manageNav.map(([to, label, Icon]) => (
+            <NavLink to={to} key={to} title={label} className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}>
+              <span className="admin-nav-icon"><Icon size={17} /></span>
+              <span className="admin-nav-label">{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <Link to="/" className="sidebar-public-link" title="Public Website">
+            <span className="admin-nav-label">Public Website</span>
+            <ArrowUpRight size={14} />
+          </Link>
+          <div className="admin-user" title={`${adminUser?.username || ''} · ${isSuperAdmin ? 'Super Admin' : 'Agent'}`}>
+            <span className="admin-avatar">SD</span>
+            <div className="admin-user-info">
+              <strong>{adminUser?.name || 'SDR Operations'}</strong>
+              <small>{isSuperAdmin ? 'SUPER ADMIN' : 'AGENT'}</small>
+            </div>
+          </div>
+        </div>
+      </aside>
+      <div className="admin-main">
+        <header className="admin-topbar">
+          <button className="mobile-toggle" onClick={() => setMenu(!menu)}><Menu /></button>
+          <div className="admin-breadcrumb">Travel Desk <ChevronRight size={14} /><span>{activeSection}</span></div>
+          <div className="admin-top-actions">
+            {newTransfersCount > 0 && (
+              <Link to="/admin/transfers" className="notif-pill">
+                <Bell size={13} /> {newTransfersCount} new cab request{newTransfersCount === 1 ? '' : 's'}
+              </Link>
+            )}
+            <span className="top-live"><i /> Desk Online</span>
+            <Link to="/" className="view-site-link">Public Website <ArrowUpRight size={14} /></Link>
+            <button type="button" className="logout-btn" onClick={onLogout} title="Sign out">
+              <LogOut size={14} /> Sign Out
+            </button>
+            <span className="admin-avatar">SD</span>
+          </div>
+        </header>
+        <main className="admin-content">{children}</main>
+      </div>
+    </div>
+  )
+}
+
+function AdminDashboard({ bookings, packages, transfers, onUpdateStatus, isSuperAdmin }) {
+  const pending = bookings.filter((b) => b.status === 'PENDING')
+  const confirmed = bookings.filter((b) => b.status === 'CONFIRMED')
+  const newTransfers = transfers.filter((t) => t.status === 'NEW')
+  const totalTravellers = bookings.reduce((sum, b) => sum + b.adults + b.children, 0)
+
+  return (
+    <>
+      <div className="admin-page-heading">
+        <div>
+          <span className="section-label">{new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())}</span>
+          <h1>Operations Overview</h1>
+          <p>Live tour bookings, cab requests, and upcoming departures.</p>
+        </div>
+        <div className="admin-head-actions">
+          <Link to="/admin/bookings" className="admin-link">Tour Bookings</Link>
+          {isSuperAdmin && (
+            <Link to="/admin/packages" className="button button-dark"><Plus size={15} /> Add Tour</Link>
+          )}
+        </div>
+      </div>
+      {newTransfers.length > 0 && (
+        <div className="admin-alert-banner">
+          <div className="admin-alert-copy">
+            <Bell size={18} />
+            <div>
+              <strong>{newTransfers.length} passenger transfer request{newTransfers.length === 1 ? '' : 's'} waiting for contact</strong>
+              <span>Latest: {newTransfers[0].name} ({newTransfers[0].fromPlace} → {newTransfers[0].toPlace})</span>
+            </div>
+          </div>
+          <Link to="/admin/transfers" className="button button-primary">Contact Passenger <ArrowRight size={15} /></Link>
+        </div>
+      )}
+      <div className="stats-grid">
+        <div className="stat-card"><span>TOUR BOOKINGS</span><strong>{bookings.length}</strong><small>{pending.length} pending review</small></div>
+        <div className="stat-card"><span>CAB ALERTS</span><strong>{newTransfers.length}</strong><small>{transfers.length} total cab bookings</small></div>
+        <div className="stat-card">
+          <span>CONFIRMED TOURS</span>
+          <strong>{confirmed.length}</strong>
+          <small>{totalTravellers} total travellers</small>
+          <div className="stat-progress"><i style={{ width: `${bookings.length ? Math.round((confirmed.length / bookings.length) * 100) : 0}%` }} /></div>
+        </div>
+        <div className="stat-card"><span>ACTIVE PACKAGES</span><strong>{packages.length}</strong><small>Published on website</small></div>
+      </div>
+      <div className="admin-dashboard-grid">
+        <section className="admin-panel requests-panel">
+          <div className="panel-heading">
+            <div><h2>Recent Tour Requests</h2><p>Confirm or reject pending inquiries</p></div>
+            <Link to="/admin/bookings">View all <ArrowRight size={14} /></Link>
+          </div>
+          <div className="request-list">
+            {bookings.slice(0, 6).map((b) => (
+              <div className="request-row" key={b.ref}>
+                <span className="request-avatar">{b.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span>
+                <div className="request-person"><strong>{b.name}</strong><span>{b.packageTitle}</span></div>
+                <div className="request-date"><strong>{new Date(`${b.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</strong><span>{b.adults + b.children} seats</span></div>
+                <span className={`status-pill status-${b.status.toLowerCase()}`}>{b.status}</span>
+                <div className="request-actions">
+                  <a className="action-btn" href={`tel:+91${b.mobile}`} title={`Call ${b.name}`}><Phone size={13} /></a>
+                  {b.status === 'PENDING' && (
+                    <>
+                      <button title="Confirm request" onClick={() => onUpdateStatus(b.ref, 'CONFIRMED')}><Check size={15} /></button>
+                      <button title="Reject request" onClick={() => onUpdateStatus(b.ref, 'REJECTED')}><X size={15} /></button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="admin-panel departures-panel">
+          <div className="panel-heading">
+            <div><h2>Recent Cab Bookings</h2><p>Travellers needing pickup &amp; drop</p></div>
+            <Link to="/admin/transfers">Manage <ArrowRight size={14} /></Link>
+          </div>
+          {transfers.slice(0, 5).map((t) => (
+            <div className="departure-row" key={t.ref}>
+              <div>
+                <strong>{t.fromPlace} → {t.toPlace}</strong>
+                <span>{t.name} · +91 {t.mobile} · {t.passengers} seats · {t.tripType}</span>
+              </div>
+              <a className="action-btn" href={`tel:+91${t.mobile}`} title={`Call ${t.name}`}><Phone size={13} /></a>
+              <span className={`status-pill status-${t.status.toLowerCase()}`}>{t.status}</span>
+            </div>
+          ))}
+        </section>
+      </div>
+    </>
+  )
+}
+
+function AdminBookings({ bookings, onUpdateStatus }) {
+  const [filter, setFilter] = useState('ALL')
+  const [query, setQuery] = useState('')
+  const needle = query.trim().toLowerCase()
+  const visible = bookings.filter((r) => {
+    const statusOk = filter === 'ALL' || r.status === filter
+    const searchOk = !needle || `${r.name} ${r.email} ${r.mobile} ${r.packageTitle} ${r.ref}`.toLowerCase().includes(needle)
+    return statusOk && searchOk
+  })
+  return (
+    <>
+      <div className="admin-page-heading">
+        <div>
+          <span className="section-label">Bookings</span>
+          <h1>Booking Requests</h1>
+          <p>Manage incoming customer requests, contact travellers, and export records.</p>
+        </div>
+        <button
+          className="button button-dark"
+          onClick={() => {
+            const csv = ['Reference,Name,Mobile,Email,Package,Date,Adults,Children,Status', ...bookings.map((r) => `${r.ref},${r.name},${r.mobile},${r.email},${r.packageTitle},${r.date},${r.adults},${r.children},${r.status}`)].join('\n')
+            const a = document.createElement('a')
+            a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+            a.download = 'sdr-tours-bookings.csv'
+            a.click()
+          }}
+        >
+          <Download size={15} /> Export CSV
+        </button>
+      </div>
+      <div className="admin-panel table-panel">
+        <div className="table-toolbar">
+          <div className="admin-tabs">
+            {['ALL', 'PENDING', 'CONFIRMED', 'REJECTED'].map((v) => (
+              <button className={filter === v ? 'selected' : ''} onClick={() => setFilter(v)} key={v}>
+                {v === 'ALL' ? 'All' : v[0] + v.slice(1).toLowerCase()}
+              </button>
+            ))}
+          </div>
+          <div className="table-toolbar-right">
+            <label className="table-search">
+              <Search size={14} />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search traveller, package, ref…" />
+            </label>
+            <span className="filter-toggle"><Filter size={14} /> {visible.length} shown</span>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>TRAVELLER</th><th>PACKAGE</th><th>DEPARTURE</th><th>TRAVELLERS</th><th>STATUS</th><th>BOOKING ID</th><th>ACTIONS</th></tr></thead>
+            <tbody>
+              {visible.map((b) => (
+                <tr key={b.ref}>
+                  <td>
+                    <div className="traveller-cell">
+                      <span className="request-avatar">{b.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span>
+                      <div>
+                        <strong>{b.name}</strong>
+                        <small>{b.email} · +91 {b.mobile}</small>
+                      </div>
+                    </div>
+                  </td>
+                  <td><span className="package-cell-title">{b.packageTitle}</span></td>
+                  <td>{new Date(`${b.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                  <td>
+                    <span className="pax-cell">
+                      {b.adults} Adult{b.adults === 1 ? '' : 's'}
+                      {b.children > 0 ? ` · ${b.children} Child${b.children === 1 ? '' : 'ren'}` : ''}
+                    </span>
+                  </td>
+                  <td><span className={`status-pill status-${b.status.toLowerCase()}`}>{b.status}</span></td>
+                  <td><span className="ref-badge">{b.ref}</span></td>
+                  <td>
+                    {b.status === 'PENDING' ? (
+                      <span className="table-actions">
+                        <button className="action-btn action-confirm" title="Confirm booking" onClick={() => onUpdateStatus(b.ref, 'CONFIRMED')}><Check size={14} /> Confirm</button>
+                        <button className="action-btn action-reject" title="Reject booking" onClick={() => onUpdateStatus(b.ref, 'REJECTED')}><X size={14} /></button>
+                      </span>
+                    ) : (
+                      <a className="action-btn" href={`tel:+91${b.mobile}`} title={`Call ${b.name}`}><Phone size={13} /> Call</a>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {visible.length === 0 && <div className="table-empty">No booking requests match this filter.</div>}
+        <div className="table-bottom">Showing {visible.length} of {bookings.length} requests</div>
+      </div>
+    </>
+  )
+}
+
+function AdminPlaceholder({ title, desc }) {
+  return (
+    <>
+      <div className="admin-page-heading">
+        <div><span className="section-label">Trip Desk</span><h1>{title}</h1><p>{desc}</p></div>
+      </div>
+      <div className="admin-panel coming-panel">
+        <h2>Section in development</h2>
+        <p>Use the Bookings tab to review, confirm, reject, and export incoming tour requests.</p>
+        <Link to="/admin/bookings" className="button button-dark">Go to Bookings <ArrowRight size={16} /></Link>
+      </div>
+    </>
+  )
+}
+
+function AdminPackages({ packages, onPackageCreated, onPackageUpdated, onPackageDeleted }) {
+  const [showForm, setShowForm] = useState(false)
+  const [editing, setEditing] = useState(null)
+  const [imageUrl, setImageUrl] = useState('')
+  const [galleryUrl, setGalleryUrl] = useState('')
+  const [uploadingField, setUploadingField] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const openCreate = () => {
+    setEditing(null)
+    setImageUrl('')
+    setGalleryUrl('')
+    setError('')
+    setShowForm(true)
+  }
+
+  const openEdit = (pkg) => {
+    setEditing(pkg)
+    setImageUrl(pkg.image || '')
+    setGalleryUrl(pkg.galleryImage || '')
+    setError('')
+    setShowForm(true)
+  }
+
+  const handleFileUpload = async (e, field) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setError('')
+    setUploadingField(field)
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result || ''))
+        reader.onerror = () => reject(new Error('Could not read file'))
+        reader.readAsDataURL(file)
+      })
+      const res = await api.uploadPackageImage(file.name, dataUrl)
+      if (field === 'image') setImageUrl(res.url)
+      else setGalleryUrl(res.url)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setUploadingField('')
+    }
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setError('')
+    const data = new FormData(e.currentTarget)
+    const days = Number(data.get('days') || 5)
+    const rawDates = String(data.get('dates') || '').split(',').map((s) => s.trim()).filter(Boolean)
+    const rawHighlights = String(data.get('highlights') || '').split('\n').map((s) => s.trim()).filter(Boolean)
+    const payload = {
+      title: String(data.get('title') || '').trim(),
+      place: String(data.get('place') || '').trim(),
+      region: String(data.get('region') || '').trim(),
+      category: String(data.get('category') || 'Domestic'),
+      days,
+      duration: `${days} days · ${Math.max(days - 1, 0)} nights`,
+      price: Number(data.get('price') || 15000),
+      group: String(data.get('group') || '6–12').trim(),
+      image: imageUrl.trim() || 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1100&q=85',
+      galleryImage: galleryUrl.trim() || null,
+      tag: String(data.get('tag') || '').trim() || null,
+      featured: Boolean(data.get('featured')),
+      dates: rawDates.length ? rawDates : ['2027-03-15'],
+      description: String(data.get('description') || '').trim(),
+      highlights: rawHighlights,
+    }
+    setSaving(true)
+    try {
+      if (editing) {
+        const updated = await api.updatePackage(editing.id, payload)
+        onPackageUpdated(updated)
+      } else {
+        const created = await api.createPackage(payload)
+        onPackageCreated(created)
+      }
+      setShowForm(false)
+      setEditing(null)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="admin-page-heading">
+        <div>
+          <span className="section-label">Tour Catalog</span>
+          <h1>Tour Packages</h1>
+          <p>Add new tours, edit photos and details, or remove inactive packages.</p>
+        </div>
+        <button className="button button-dark" onClick={() => (showForm ? setShowForm(false) : openCreate())}>
+          {showForm ? <><X size={15} /> Close Form</> : <><Plus size={15} /> Add Tour Package</>}
+        </button>
+      </div>
+
+      {showForm && (
+        <form key={editing ? editing.id : 'new'} className="admin-panel admin-tour-form" onSubmit={submit}>
+          <h2>{editing ? `Edit: ${editing.title}` : 'New Tour Package'}</h2>
+          <div className="field-grid">
+            <label>Tour title<input name="title" required defaultValue={editing?.title || ''} placeholder="e.g. Kashmir Great Lakes Trek" /></label>
+            <label>Destination / Place<input name="place" required defaultValue={editing?.place || ''} placeholder="e.g. Sonamarg, Jammu & Kashmir" /></label>
+            <label>Region<input name="region" required defaultValue={editing?.region || ''} placeholder="e.g. Himalayas" /></label>
+            <label>Category
+              <select name="category" defaultValue={editing?.category || 'Domestic'}>
+                <option value="Domestic">Domestic</option>
+                <option value="International">International</option>
+              </select>
+            </label>
+            <label>Days<input name="days" type="number" min="1" max="60" defaultValue={editing?.days || 6} required /></label>
+            <label>Price per person (₹)<input name="price" type="number" min="500" defaultValue={editing?.price || 22500} required /></label>
+            <label>Group size<input name="group" defaultValue={editing?.group || '6–12'} required /></label>
+            <label>Tag (optional)<input name="tag" defaultValue={editing?.tag || ''} placeholder="e.g. New route" /></label>
+            <label className="full-field">Departure dates (comma-separated YYYY-MM-DD)<input name="dates" defaultValue={editing?.dates?.join(', ') || '2027-04-15, 2027-05-20'} required /></label>
+
+            <div className="photo-field">
+              <label>Cover photo URL
+                <input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://... or upload a photo" />
+              </label>
+              <label className="upload-btn">
+                <Upload size={14} /> {uploadingField === 'image' ? 'Uploading…' : 'Upload Cover'}
+                <input type="file" accept="image/*" hidden onChange={(e) => handleFileUpload(e, 'image')} />
+              </label>
+              {imageUrl && <img className="photo-preview" src={imageUrl} alt="Cover preview" />}
+            </div>
+
+            <div className="photo-field">
+              <label>Second gallery photo URL (optional)
+                <input value={galleryUrl} onChange={(e) => setGalleryUrl(e.target.value)} placeholder="https://... or upload a photo" />
+              </label>
+              <label className="upload-btn">
+                <Upload size={14} /> {uploadingField === 'gallery' ? 'Uploading…' : 'Upload Gallery'}
+                <input type="file" accept="image/*" hidden onChange={(e) => handleFileUpload(e, 'gallery')} />
+              </label>
+              {galleryUrl && <img className="photo-preview" src={galleryUrl} alt="Gallery preview" />}
+            </div>
+
+            <label className="full-field">Description<textarea name="description" rows="3" required defaultValue={editing?.description || ''} placeholder="Describe the route, stays, and pace..." /></label>
+            <label className="full-field">Highlights (one per line, optional)<textarea name="highlights" rows="3" defaultValue={editing?.highlights?.join('\n') || ''} placeholder="Alpine lakes&#10;Local Kashmiri homestay" /></label>
+          </div>
+          <label className="privacy-check">
+            <input type="checkbox" name="featured" defaultChecked={Boolean(editing?.featured)} />
+            <span>Feature this tour on the homepage</span>
+          </label>
+          {error && <p className="form-error">{error}</p>}
+          <button className="button button-dark" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save Changes' : 'Publish Tour Package'}</button>
+        </form>
+      )}
+
+      <div className="admin-panel table-panel">
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>TOUR PACKAGE</th><th>REGION</th><th>DURATION</th><th>PRICE</th><th>NEXT DATE</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
+            <tbody>
+              {packages.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <div className="traveller-cell">
+                      <img className="pkg-thumb" src={p.image} alt="" />
+                      <div><strong>{p.title}</strong><small>{p.place}</small></div>
+                    </div>
+                  </td>
+                  <td>{p.region}</td>
+                  <td>{p.duration}</td>
+                  <td>₹{formatPrice(p.price)}</td>
+                  <td>{p.dates?.[0] || '—'}</td>
+                  <td>{p.featured ? <span className="status-pill status-confirmed">FEATURED</span> : <span className="status-pill status-pending">STANDARD</span>}</td>
+                  <td>
+                    <span className="table-actions">
+                      <button className="action-btn" title="Edit tour & photos" onClick={() => openEdit(p)}><Pencil size={13} /> Edit</button>
+                      <Link title="View on website" to={`/packages/${p.slug}`}><ArrowUpRight size={15} /></Link>
+                      <button className="action-btn action-reject" title="Delete tour" onClick={() => onPackageDeleted(p.id)}><Trash2 size={14} /></button>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function AdminTransfers({ transfers, onUpdateTransferStatus }) {
+  const [filter, setFilter] = useState('ALL')
+  const [query, setQuery] = useState('')
+  const needle = query.trim().toLowerCase()
+  const visible = transfers.filter((t) => {
+    const statusOk = filter === 'ALL' || t.status === filter
+    const searchOk = !needle || `${t.name} ${t.mobile} ${t.fromPlace} ${t.toPlace} ${t.ref}`.toLowerCase().includes(needle)
+    return statusOk && searchOk
+  })
+
+  return (
+    <>
+      <div className="admin-page-heading">
+        <div>
+          <span className="section-label">Cab Bookings</span>
+          <h1>Cab Booking Requests</h1>
+          <p>Review pickup-and-drop routes and contact travellers directly.</p>
+        </div>
+      </div>
+      <div className="admin-panel table-panel">
+        <div className="table-toolbar">
+          <div className="admin-tabs">
+            {['ALL', 'NEW', 'CONTACTED', 'CONFIRMED', 'CANCELLED'].map((v) => (
+              <button className={filter === v ? 'selected' : ''} onClick={() => setFilter(v)} key={v}>
+                {v === 'ALL' ? 'All' : v[0] + v.slice(1).toLowerCase()}
+              </button>
+            ))}
+          </div>
+          <div className="table-toolbar-right">
+            <label className="table-search">
+              <Search size={14} />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search passenger, route, ref…" />
+            </label>
+            <span className="filter-toggle"><Filter size={14} /> {visible.length} shown</span>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>TRAVELLER</th><th>ROUTE (PICKUP → DROP)</th><th>DATE &amp; TRIP</th><th>SEATS &amp; CAB</th><th>STATUS</th><th>CONTACT</th><th>ACTIONS</th></tr></thead>
+            <tbody>
+              {visible.map((t) => (
+                <tr key={t.ref}>
+                  <td>
+                    <div className="traveller-cell">
+                      <span className="request-avatar">{t.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span>
+                      <div>
+                        <strong>{t.name}</strong>
+                        <small><span className="ref-badge">{t.ref}</span></small>
+                      </div>
+                    </div>
+                  </td>
+                  <td><strong>{t.fromPlace}</strong><small>→ {t.toPlace}</small></td>
+                  <td>
+                    {new Date(`${t.travelDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    <small>{t.tripType}{t.returnDate ? ` · Return ${new Date(`${t.returnDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</small>
+                  </td>
+                  <td>{t.passengers} pax<small>{t.vehicleType}</small></td>
+                  <td><span className={`status-pill status-${t.status.toLowerCase()}`}>{t.status}</span></td>
+                  <td>
+                    <span className="contact-links">
+                      <a href={`tel:+91${t.mobile}`} title={`Call ${t.mobile}`}><Phone size={13} /> {t.mobile}</a>
+                      <a href={`mailto:${t.email}`} title={`Email ${t.email}`}><Mail size={13} /></a>
+                    </span>
+                  </td>
+                  <td>
+                    <span className="table-actions">
+                      {t.status === 'NEW' && (
+                        <button className="action-btn" title="Mark contacted" onClick={() => onUpdateTransferStatus(t.ref, 'CONTACTED')}><Phone size={13} /> Contacted</button>
+                      )}
+                      {(t.status === 'NEW' || t.status === 'CONTACTED') && (
+                        <>
+                          <button className="action-btn action-confirm" title="Confirm transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CONFIRMED')}><Check size={14} /> Confirm</button>
+                          <button className="action-btn action-reject" title="Cancel transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CANCELLED')}><X size={14} /></button>
+                        </>
+                      )}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {visible.length === 0 && <div className="table-empty">No transfer requests match this filter.</div>}
+        <div className="table-bottom">Showing {visible.length} of {transfers.length} transfer requests</div>
+      </div>
+    </>
+  )
+}
+
+function AdminCustomers({ bookings, transfers }) {
+  const [query, setQuery] = useState('')
+  const directory = Object.values(
+    [...bookings.map((b) => ({ name: b.name, email: b.email, mobile: b.mobile, trip: b.packageTitle, kind: 'Tour' })),
+     ...transfers.map((t) => ({ name: t.name, email: t.email, mobile: t.mobile, trip: `${t.fromPlace} → ${t.toPlace}`, kind: 'Transfer' }))]
+      .reduce((acc, item) => {
+        const key = `${item.mobile}-${item.email}`.toLowerCase()
+        if (!acc[key]) {
+          acc[key] = { name: item.name, email: item.email, mobile: item.mobile, count: 0, lastTrip: item.trip, kinds: new Set() }
+        }
+        acc[key].count += 1
+        acc[key].kinds.add(item.kind)
+        return acc
+      }, {}),
+  )
+  const needle = query.trim().toLowerCase()
+  const visible = directory.filter((c) => !needle || `${c.name} ${c.email} ${c.mobile} ${c.lastTrip}`.toLowerCase().includes(needle))
+
+  return (
+    <>
+      <div className="admin-page-heading">
+        <div>
+          <span className="section-label">Directory</span>
+          <h1>Customers</h1>
+          <p>Travellers who have submitted tour bookings or point-to-point transfer requests.</p>
+        </div>
+      </div>
+      <div className="admin-panel table-panel">
+        <div className="table-toolbar">
+          <strong style={{ fontSize: '13px' }}>{visible.length} travellers</strong>
+          <label className="table-search">
+            <Search size={14} />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name, phone, email…" />
+          </label>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>TRAVELLER</th><th>PHONE</th><th>EMAIL</th><th>REQUESTS</th><th>LATEST TRIP / ROUTE</th><th>CONTACT</th></tr></thead>
+            <tbody>
+              {visible.map((c) => (
+                <tr key={`${c.mobile}-${c.email}`}>
+                  <td>
+                    <div className="traveller-cell">
+                      <span className="request-avatar">{c.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span>
+                      <div><strong>{c.name}</strong><small>{[...c.kinds].join(' · ')}</small></div>
+                    </div>
+                  </td>
+                  <td>+91 {c.mobile}</td>
+                  <td>{c.email}</td>
+                  <td>{c.count}</td>
+                  <td>{c.lastTrip}</td>
+                  <td>
+                    <span className="contact-links">
+                      <a href={`tel:+91${c.mobile}`}><Phone size={13} /> Call</a>
+                      <a href={`mailto:${c.email}`}><Mail size={13} /></a>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function AdminSettings() {
+  const [saved, setSaved] = useState(false)
+  const [cabAlerts, setCabAlerts] = useState(true)
+  const [tourAlerts, setTourAlerts] = useState(true)
+
+  return (
+    <>
+      <div className="admin-page-heading">
+        <div>
+          <span className="section-label">Configuration</span>
+          <h1>Travel Desk Settings</h1>
+          <p>Agency contact details and desk notification preferences.</p>
+        </div>
+      </div>
+      <div className="admin-settings-grid">
+        <div className="admin-panel admin-settings-card">
+          <h2>Agency Profile</h2>
+          <div className="cab-summary-rows">
+            <div><span>Brand Name</span><strong>SDR Tours &amp; Travels</strong></div>
+            <div><span>Coverage</span><strong>All Over India</strong></div>
+            <div><span>Contact Phone</span><strong>+91 87124 14494</strong></div>
+            <div><span>Support Email</span><strong>hello@sdrtours.travel</strong></div>
+          </div>
+        </div>
+        <div className="admin-panel admin-settings-card">
+          <h2>Desk Notifications</h2>
+          <label className="setting-toggle">
+            <div><strong>Instant cab booking alerts</strong><small>Show red badge and topbar alert for new pickup &amp; drop requests</small></div>
+            <input type="checkbox" checked={cabAlerts} onChange={(e) => setCabAlerts(e.target.checked)} />
+          </label>
+          <label className="setting-toggle">
+            <div><strong>Tour inquiry badges</strong><small>Highlight pending tour bookings in the Travel Desk sidebar</small></div>
+            <input type="checkbox" checked={tourAlerts} onChange={(e) => setTourAlerts(e.target.checked)} />
+          </label>
+          <button
+            type="button"
+            className="button button-dark"
+            style={{ marginTop: 14 }}
+            onClick={() => { setSaved(true); setTimeout(() => setSaved(false), 2000) }}
+          >
+            {saved ? <><Check size={15} /> Preferences Saved</> : 'Save Preferences'}
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function AdminOffers({ offers, onOfferCreated, onOfferUpdated, onOfferDeleted }) {
+  const [showForm, setShowForm] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setError('')
+    const form = e.currentTarget
+    const data = new FormData(form)
+    setSaving(true)
+    try {
+      const created = await api.createOffer({
+        title: String(data.get('title') || '').trim(),
+        badge: String(data.get('badge') || '').trim(),
+        code: String(data.get('code') || '').trim(),
+        description: String(data.get('description') || '').trim(),
+        targetPath: String(data.get('targetPath') || '/packages'),
+        active: Boolean(data.get('active')),
+      })
+      onOfferCreated(created)
+      form.reset()
+      setShowForm(false)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="admin-page-heading">
+        <div>
+          <span className="section-label">Promotions</span>
+          <h1>Running Offers</h1>
+          <p>Create and toggle live offers displayed on the landing page.</p>
+        </div>
+        <button className="button button-dark" onClick={() => setShowForm((v) => !v)}>
+          {showForm ? <><X size={15} /> Close Form</> : <><Plus size={15} /> Add Offer</>}
+        </button>
+      </div>
+
+      {showForm && (
+        <form className="admin-panel admin-tour-form" onSubmit={submit}>
+          <h2>New Running Offer</h2>
+          <div className="field-grid">
+            <label>Offer title<input name="title" required placeholder="e.g. Summer Spiti Group Deal" maxLength="120" /></label>
+            <label>Discount badge<input name="badge" required placeholder="e.g. FLAT ₹2,000 OFF or 15% OFF" maxLength="40" /></label>
+            <label>Promo code (optional)<input name="code" placeholder="e.g. SPITI2000" maxLength="30" /></label>
+            <label>Links to
+              <select name="targetPath" defaultValue="/packages">
+                <option value="/packages">Tour Packages (/packages)</option>
+                <option value="/transfer">Cab Booking (/transfer)</option>
+              </select>
+            </label>
+            <label className="full-field">Short description<input name="description" placeholder="e.g. Valid on bookings confirmed before 30th." maxLength="240" /></label>
+          </div>
+          <label className="privacy-check">
+            <input type="checkbox" name="active" defaultChecked />
+            <span>Show immediately on landing page</span>
+          </label>
+          {error && <p className="form-error">{error}</p>}
+          <button className="button button-dark" disabled={saving}>{saving ? 'Saving…' : 'Publish Offer'}</button>
+        </form>
+      )}
+
+      <div className="admin-panel table-panel">
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>OFFER</th><th>BADGE</th><th>PROMO CODE</th><th>TARGET</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
+            <tbody>
+              {offers.map((o) => (
+                <tr key={o.id}>
+                  <td><strong>{o.title}</strong><small>{o.description || '—'}</small></td>
+                  <td><span className="offer-badge">{o.badge}</span></td>
+                  <td>{o.code ? <span className="ref-badge">{o.code}</span> : '—'}</td>
+                  <td>{o.targetPath === '/transfer' ? 'Cab Booking' : 'Tour Packages'}</td>
+                  <td>
+                    <span className={`status-pill ${o.active ? 'status-confirmed' : 'status-cancelled'}`}>
+                      {o.active ? 'ACTIVE' : 'PAUSED'}
+                    </span>
+                  </td>
+                  <td>
+                    <span className="table-actions">
+                      <button
+                        className="action-btn"
+                        onClick={() => onOfferUpdated(o.id, { active: !o.active })}
+                      >
+                        {o.active ? 'Pause' : 'Activate'}
+                      </button>
+                      <button className="action-btn action-reject" title="Delete offer" onClick={() => onOfferDeleted(o.id)}>
+                        <Trash2 size={14} />
+                      </button>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {offers.length === 0 && <div className="table-empty">No offers created yet.</div>}
+      </div>
+    </>
+  )
+}
+
+function PasswordInput({ value, onChange, name, placeholder = 'Enter password', required = true, minLength, maxLength = 128 }) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <div className="password-input-wrap">
+      <input
+        name={name}
+        type={visible ? 'text' : 'password'}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        required={required}
+        minLength={minLength}
+        maxLength={maxLength}
+      />
+      <button
+        type="button"
+        className="password-toggle-btn"
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        title={visible ? 'Hide password' : 'Show password'}
+        onClick={() => setVisible((v) => !v)}
+      >
+        {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+      </button>
+    </div>
+  )
+}
+
+function AdminAgents({ agents, onAgentCreated, onAgentUpdated, onAgentDeleted }) {
+  const [showForm, setShowForm] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setError('')
+    const form = e.currentTarget
+    const data = new FormData(form)
+    setSaving(true)
+    try {
+      const created = await api.createAgent({
+        name: String(data.get('name') || '').trim(),
+        email: String(data.get('email') || '').trim(),
+        password: String(data.get('password') || ''),
+      })
+      onAgentCreated(created)
+      form.reset()
+      setShowForm(false)
+      showToast(`Agent "${created.name}" added`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="admin-page-heading">
+        <div>
+          <span className="section-label">Super Admin</span>
+          <h1>Travel Desk Agents</h1>
+          <p>Add team agents so they can sign in and manage tour &amp; cab bookings.</p>
+        </div>
+        <button className="button button-dark" onClick={() => setShowForm((v) => !v)}>
+          {showForm ? <><X size={15} /> Close Form</> : <><UserPlus size={15} /> Add Agent</>}
+        </button>
+      </div>
+
+      {showForm && (
+        <form className="admin-panel admin-tour-form" onSubmit={submit}>
+          <h2>New Agent Account</h2>
+          <div className="field-grid">
+            <label>Full name<input name="name" required placeholder="e.g. Rahul Sharma" maxLength="100" /></label>
+            <label>Agent email<input name="email" type="email" required placeholder="agent@sdrtours.travel" maxLength="254" /></label>
+            <label className="full-field">Password<PasswordInput name="password" minLength={4} placeholder="Minimum 4 characters" /></label>
+          </div>
+          {error && <p className="form-error">{error}</p>}
+          <button className="button button-dark" style={{ marginTop: 14 }} disabled={saving}>{saving ? 'Creating…' : 'Create Agent'}</button>
+        </form>
+      )}
+
+      <div className="admin-panel table-panel">
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>AGENT</th><th>EMAIL</th><th>STATUS</th><th>CREATED</th><th>ACTIONS</th></tr></thead>
+            <tbody>
+              {agents.map((a) => (
+                <tr key={a.id}>
+                  <td>
+                    <div className="traveller-cell">
+                      <span className="request-avatar">{a.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}</span>
+                      <div><strong>{a.name}</strong><small>Agent</small></div>
+                    </div>
+                  </td>
+                  <td>{a.email}</td>
+                  <td>
+                    <span className={`status-pill ${a.active ? 'status-confirmed' : 'status-cancelled'}`}>
+                      {a.active ? 'ACTIVE' : 'DISABLED'}
+                    </span>
+                  </td>
+                  <td>{new Date(a.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                  <td>
+                    <span className="table-actions">
+                      <button className="action-btn" onClick={() => onAgentUpdated(a.id, { active: !a.active })}>
+                        {a.active ? 'Disable' : 'Enable'}
+                      </button>
+                      <button className="action-btn action-reject" title="Delete agent" onClick={() => onAgentDeleted(a.id)}>
+                        <Trash2 size={14} />
+                      </button>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {agents.length === 0 && <div className="table-empty">No agents added yet. Click “Add Agent” to create one.</div>}
+      </div>
+    </>
+  )
+}
+
+function AdminLogin({ onSuccess }) {
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setError('')
+    setSubmitting(true)
+    try {
+      const res = await api.login(username.trim(), password)
+      authStorage.set(res.access_token)
+      showToast(`Signed in as ${res.name || res.username}`)
+      onSuccess({ username: res.username, role: res.role, name: res.name })
+    } catch (err) {
+      setError(err.message || 'Invalid email or password.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="admin-login-shell">
+      <div className="admin-login-card">
+        <div className="admin-login-head">
+          <Brand />
+          <span className="admin-login-lock"><Lock size={16} /></span>
+        </div>
+        <h1>Travel Desk Sign In</h1>
+        <p>Sign in with your Super Admin or Agent email to manage bookings, cabs, packages, and offers.</p>
+        <form onSubmit={submit}>
+          <label>Email<input type="email" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="sdrtravels.official@gmail.com" required autoFocus /></label>
+          <label>Password<PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter password" /></label>
+          {error && <p className="form-error">{error}</p>}
+          <button className="button button-dark" disabled={submitting} style={{ width: '100%', marginTop: 6 }}>
+            {submitting ? 'Signing in…' : 'Sign In to Travel Desk'} <ArrowRight size={16} />
+          </button>
+        </form>
+        <Link to="/" className="text-link" style={{ alignSelf: 'center', marginTop: 14 }}>
+          Back to Public Website <ArrowUpRight size={14} />
+        </Link>
+      </div>
+    </div>
+  )
+}
+
+function AdminPage() {
+  const [authReady, setAuthReady] = useState(false)
+  const [adminUser, setAdminUser] = useState(null)
+  const [bookings, setBookings] = useState([])
+  const [packages, setPackages] = useState([])
+  const [transfers, setTransfers] = useState([])
+  const [offers, setOffers] = useState([])
+  const [agents, setAgents] = useState([])
+
+  const loadAdminData = (user) => {
+    api.getBookings().then(setBookings).catch(() => {})
+    api.getPackages().then(setPackages).catch(() => {})
+    api.getTransfers().then(setTransfers).catch(() => {})
+    api.getOffers().then(setOffers).catch(() => {})
+    if (user?.role === 'super_admin') {
+      api.getAgents().then(setAgents).catch(() => {})
+    }
+  }
+
+  useEffect(() => {
+    const token = authStorage.get()
+    if (!token) {
+      setAdminUser(null)
+      setAuthReady(true)
+    } else {
+      api.me()
+        .then((user) => {
+          setAdminUser(user)
+          loadAdminData(user)
+        })
+        .catch(() => {
+          authStorage.clear()
+          setAdminUser(null)
+        })
+        .finally(() => setAuthReady(true))
+    }
+
+    const onExpired = () => setAdminUser(null)
+    window.addEventListener('sdr-auth-expired', onExpired)
+    return () => window.removeEventListener('sdr-auth-expired', onExpired)
+  }, [])
+
+  const handleLoginSuccess = (user) => {
+    setAdminUser(user)
+    loadAdminData(user)
+  }
+
+  const handleLogout = () => {
+    authStorage.clear()
+    setAdminUser(null)
+    setBookings([])
+    setTransfers([])
+    setAgents([])
+    showToast('Signed out of Travel Desk')
+  }
+
+  if (!authReady) {
+    return <div className="admin-login-shell"><p style={{ color: '#4b6180' }}>Checking session…</p></div>
+  }
+
+  if (!adminUser) {
+    return <AdminLogin onSuccess={handleLoginSuccess} />
+  }
+
+  const updateStatus = async (ref, status) => {
+    try {
+      const updated = await api.updateBookingStatus(ref, status)
+      setBookings((rows) => rows.map((row) => (row.ref === ref ? updated : row)))
+    } catch {
+      // ignore failed update
+    }
+  }
+
+  const updateTransferStatus = async (ref, status) => {
+    try {
+      const updated = await api.updateTransferStatus(ref, status)
+      setTransfers((rows) => rows.map((row) => (row.ref === ref ? updated : row)))
+    } catch {
+      // ignore failed update
+    }
+  }
+
+  const handlePackageCreated = (created) => {
+    setPackages((rows) => [created, ...rows])
+  }
+
+  const handlePackageUpdated = (updated) => {
+    setPackages((rows) => rows.map((p) => (p.id === updated.id ? updated : p)))
+  }
+
+  const handlePackageDeleted = async (id) => {
+    try {
+      await api.deletePackage(id)
+      setPackages((rows) => rows.filter((p) => p.id !== id))
+    } catch {
+      // ignore failed delete
+    }
+  }
+
+  const handleOfferCreated = (created) => {
+    setOffers((rows) => [created, ...rows])
+  }
+
+  const handleOfferUpdated = async (id, patch) => {
+    try {
+      const updated = await api.updateOffer(id, patch)
+      setOffers((rows) => rows.map((o) => (o.id === id ? updated : o)))
+    } catch {
+      // ignore failed update
+    }
+  }
+
+  const handleOfferDeleted = async (id) => {
+    try {
+      await api.deleteOffer(id)
+      setOffers((rows) => rows.filter((o) => o.id !== id))
+    } catch {
+      // ignore failed delete
+    }
+  }
+
+  const handleAgentCreated = (created) => {
+    setAgents((rows) => [created, ...rows])
+  }
+
+  const handleAgentUpdated = async (id, patch) => {
+    try {
+      const updated = await api.updateAgent(id, patch)
+      setAgents((rows) => rows.map((a) => (a.id === id ? updated : a)))
+    } catch {
+      // ignore failed update
+    }
+  }
+
+  const handleAgentDeleted = async (id) => {
+    try {
+      await api.deleteAgent(id)
+      setAgents((rows) => rows.filter((a) => a.id !== id))
+    } catch {
+      // ignore failed delete
+    }
+  }
+
+  const pendingCount = bookings.filter((b) => b.status === 'PENDING').length
+  const newTransfersCount = transfers.filter((t) => t.status === 'NEW').length
+
+  return (
+    <AdminLayout pendingCount={pendingCount} newTransfersCount={newTransfersCount} adminUser={adminUser} onLogout={handleLogout}>
+      <Routes>
+        <Route index element={<AdminDashboard bookings={bookings} packages={packages} transfers={transfers} onUpdateStatus={updateStatus} isSuperAdmin={adminUser?.role === 'super_admin'} />} />
+        <Route path="bookings" element={<AdminBookings bookings={bookings} onUpdateStatus={updateStatus} />} />
+        <Route path="transfers" element={<AdminTransfers transfers={transfers} onUpdateTransferStatus={updateTransferStatus} />} />
+        {adminUser?.role === 'super_admin' && (
+          <>
+            <Route path="packages/*" element={<AdminPackages packages={packages} onPackageCreated={handlePackageCreated} onPackageUpdated={handlePackageUpdated} onPackageDeleted={handlePackageDeleted} />} />
+            <Route path="offers/*" element={<AdminOffers offers={offers} onOfferCreated={handleOfferCreated} onOfferUpdated={handleOfferUpdated} onOfferDeleted={handleOfferDeleted} />} />
+            <Route path="agents/*" element={<AdminAgents agents={agents} onAgentCreated={handleAgentCreated} onAgentUpdated={handleAgentUpdated} onAgentDeleted={handleAgentDeleted} />} />
+            <Route path="settings/*" element={<AdminSettings />} />
+          </>
+        )}
+        <Route path="customers/*" element={<AdminCustomers bookings={bookings} transfers={transfers} />} />
+        <Route path="*" element={<AdminDashboard bookings={bookings} packages={packages} transfers={transfers} onUpdateStatus={updateStatus} isSuperAdmin={adminUser?.role === 'super_admin'} />} />
+      </Routes>
+    </AdminLayout>
+  )
+}
+
+function OffersPage() {
+  const [offers, setOffers] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    api.getOffers(true)
+      .then(setOffers)
+      .catch(() => setOffers([]))
+      .finally(() => setLoading(false))
+  }, [])
+
+  return (
+    <PublicLayout>
+      <section className="cab-hero">
+        <div className="container">
+          <div className="breadcrumbs"><Link to="/">Home</Link><ChevronRight size={13} /><span>Offers</span></div>
+          <span className="section-label">Running Offers</span>
+          <h1>Deals on Tours &amp; Cabs</h1>
+          <p>Limited-time seasonal discounts and promo codes across tour packages and outstation cab bookings.</p>
+          <div className="cab-trust-pills">
+            <span><Tag size={14} /> Verified Promo Codes</span>
+            <span><ShieldCheck size={14} /> Instant Booking Discount</span>
+            <span><Phone size={14} /> Call +91 87124 14494</span>
+          </div>
+        </div>
+      </section>
+      <section className="listing-main container">
+        {loading ? (
+          <div className="empty-state"><h3>Loading offers…</h3></div>
+        ) : offers.length ? (
+          <div className="offers-grid">
+            {offers.map((offer) => (
+              <div className="offer-card" key={offer.id}>
+                <div className="offer-card-top">
+                  <span className="offer-badge">{offer.badge}</span>
+                  {offer.code && <span className="offer-code">Code: {offer.code}</span>}
+                </div>
+                <h3>{offer.title}</h3>
+                {offer.description && <p>{offer.description}</p>}
+                <Link to={offer.targetPath || '/packages'} className="button button-dark" style={{ alignSelf: 'flex-start', minHeight: 38, marginTop: 6 }}>
+                  Claim Offer <ArrowRight size={15} />
+                </Link>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <span><Tag size={22} /></span>
+            <h3>No active offers right now</h3>
+            <p>Check back soon or browse our latest tour packages and cab bookings.</p>
+            <Link className="button button-dark" to="/packages">Explore Tour Packages</Link>
+          </div>
+        )}
+      </section>
+    </PublicLayout>
+  )
+}
+
+function PoliciesPage() {
+  const sections = [
+    {
+      title: '1. Booking & Confirmation Policy',
+      points: [
+        'All tour package and cab booking requests submitted on the website generate an instant Booking ID (RB-... or TR-...).',
+        'No online payment is collected during initial request submission. Our travel desk confirms seat or cab availability within 1 working day.',
+        'Travellers must carry a valid government-issued photo ID (Aadhaar, Passport, or Driving Licence) during the journey.',
+      ],
+    },
+    {
+      title: '2. Cancellation & Refund Policy',
+      points: [
+        'Tour Packages — 15+ days before departure: 100% refund of any advance paid (excluding non-refundable permit/ticket fees).',
+        'Tour Packages — 7 to 14 days before departure: 50% refund of the tour amount.',
+        'Tour Packages — Less than 7 days before departure or no-show: Non-refundable, though date transfers may be considered subject to availability.',
+        'Outstation & Airport Cabs: Free cancellation up to 6 hours prior to scheduled pickup time.',
+      ],
+    },
+    {
+      title: '3. Outstation & Airport Cab Terms',
+      points: [
+        'Final cab fare is shared and confirmed by our travel desk on +91 87124 14494 before dispatch.',
+        'Toll charges, state border taxes, and airport/station parking fees are billed transparently as per actual receipts unless included in a fixed quote.',
+        'For Round Trip bookings, return date and waiting/night-halt terms are finalized with the coordinator at confirmation.',
+      ],
+    },
+    {
+      title: '4. Privacy & Data Protection',
+      points: [
+        'Your name, mobile number, and email are used strictly to process your tour or cab booking and share trip updates.',
+        'We never sell, rent, or share traveller contact details with third-party marketers.',
+        'For booking updates, corrections, or data removal requests, call +91 87124 14494 or email hello@sdrtours.travel.',
+      ],
+    },
+  ]
+
+  return (
+    <PublicLayout>
+      <section className="cab-hero">
+        <div className="container">
+          <div className="breadcrumbs"><Link to="/">Home</Link><ChevronRight size={13} /><span>Policies</span></div>
+          <span className="section-label">Travel Policies</span>
+          <h1>Booking, Cancellation &amp; Privacy Policies</h1>
+          <p>Clear, transparent terms for SDR Tours &amp; Travels tour packages and outstation cab bookings.</p>
+        </div>
+      </section>
+      <section className="listing-main container">
+        <div className="policies-grid">
+          {sections.map((sec) => (
+            <article className="policy-card" key={sec.title}>
+              <h2>{sec.title}</h2>
+              <ul>
+                {sec.points.map((pt) => <li key={pt}>{pt}</li>)}
+              </ul>
+            </article>
+          ))}
+        </div>
+        <div className="packages-cta-banner">
+          <div>
+            <strong>Have a question about our policies?</strong>
+            <span>Speak directly with our travel desk at +91 87124 14494 or send us a message.</span>
+          </div>
+          <div className="hero-actions">
+            <Link to="/contact" className="button button-dark">Contact Us <ArrowRight size={15} /></Link>
+            <Link to="/packages" className="button button-primary">Browse Packages</Link>
+          </div>
+        </div>
+      </section>
+    </PublicLayout>
+  )
+}
+
+function NotFound() {
+  return (
+    <div className="not-found">
+      <span className="section-label">404</span>
+      <h1>Page not found</h1>
+      <p>The page you’re looking for doesn’t exist or may have moved.</p>
+      <Link className="button button-dark" to="/">Return Home <ArrowRight size={16} /></Link>
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <>
+      <ToastHost />
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/packages" element={<PackagesPage />} />
+        <Route path="/packages/:slug" element={<PackageDetailPage />} />
+        <Route path="/transfer" element={<TransferPage />} />
+        <Route path="/offers" element={<OffersPage />} />
+        <Route path="/policies" element={<PoliciesPage />} />
+        <Route path="/book/:slug" element={<BookingPage />} />
+        <Route path="/booking-success/:ref" element={<SuccessPage />} />
+        <Route path="/track" element={<TrackPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/admin/*" element={<AdminPage />} />
+        <Route path="*" element={<PublicLayout><NotFound /></PublicLayout>} />
+      </Routes>
+    </>
+  )
+}
