@@ -1185,6 +1185,7 @@ const CAB_FLEET = [
   { id: 'Sedan', label: 'Sedan', seats: 'Up to 4 seats', rate: '₹14 / km', note: 'Dzire, Etios or similar' },
   { id: 'SUV', label: 'SUV', seats: 'Up to 6 seats', rate: '₹18 / km', note: 'Ertiga, Scorpio or similar' },
   { id: 'Innova Crysta', label: 'Innova Crysta', seats: '6–7 seats', rate: '₹25 / km', note: 'Premium AC MPV' },
+  { id: 'Tempo Traveller', label: 'Tempo Traveller', seats: '7–14 seats', rate: 'Contact Admin', note: 'Group & family travel' },
 ]
 
 function TransferPage() {
