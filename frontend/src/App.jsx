@@ -1188,6 +1188,13 @@ const CAB_FLEET = [
   { id: 'Tempo Traveller', label: 'Tempo Traveller', seats: '7–14 seats', rate: 'Contact Admin', note: 'Group & family travel' },
 ]
 
+const AIRPORT_SLABS = [
+  { id: 'up_to_15', label: 'Up to 15 km', price: '₹1,000 Fixed' },
+  { id: '15_to_30', label: '15 – 30 km', price: '₹1,500 Fixed' },
+  { id: '30_to_50', label: '30 – 50 km', price: '₹2,000 Fixed' },
+  { id: '50_plus', label: '50+ km', price: 'Per-km by vehicle' },
+]
+
 function TransferPage() {
   const [searchParams] = useSearchParams()
   const [tripType, setTripType] = useState(searchParams.get('tripType') === 'Two Way' ? 'Two Way' : 'One Way')
@@ -1196,7 +1203,18 @@ function TransferPage() {
   const [travelDate, setTravelDate] = useState(searchParams.get('date') || '')
   const [returnDate, setReturnDate] = useState('')
   const [vehicleType, setVehicleType] = useState('SUV')
+  const [isAirportTransfer, setIsAirportTransfer] = useState(() =>
+    /airport/i.test(`${searchParams.get('from') || ''} ${searchParams.get('to') || ''}`)
+  )
+  const [airportSlab, setAirportSlab] = useState('up_to_15')
   const selectedCab = CAB_FLEET.find((c) => c.id === vehicleType)
+  const selectedSlab = AIRPORT_SLABS.find((s) => s.id === airportSlab)
+  const effectiveFareLabel =
+    vehicleType === 'Tempo Traveller'
+      ? 'Contact Admin'
+      : isAirportTransfer && airportSlab !== '50_plus'
+        ? `${selectedSlab?.price} (${selectedSlab?.label})`
+        : selectedCab?.rate || 'On call'
   const [passengers, setPassengers] = useState(2)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -1217,6 +1235,11 @@ function TransferPage() {
       return
     }
     setSubmitting(true)
+    const userNotes = String(data.get('notes') || '').trim()
+    const fareNote = isAirportTransfer
+      ? `Airport Transfer (${selectedSlab?.label}): ${effectiveFareLabel}`
+      : `Rate: ${effectiveFareLabel}`
+    const combinedNotes = userNotes ? `${fareNote} | ${userNotes}` : fareNote
     try {
       const res = await api.createTransfer({
         name: String(data.get('name') || '').trim(),
@@ -1229,7 +1252,7 @@ function TransferPage() {
         returnDate: tripType === 'Two Way' ? returnDate : null,
         passengers,
         vehicleType,
-        notes: String(data.get('notes') || '').trim(),
+        notes: combinedNotes,
       })
       setCreated(res)
     } catch (err) {
@@ -1297,14 +1320,34 @@ function TransferPage() {
               <div className="cab-route-grid">
                 <label className="cab-input-box">
                   <span><MapPin size={14} /> Pickup location</span>
-                  <input value={fromPlace} onChange={(e) => setFromPlace(e.target.value)} required placeholder="e.g. Delhi Airport (DEL)" maxLength="150" />
+                  <input
+                    value={fromPlace}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setFromPlace(val)
+                      if (/airport/i.test(`${val} ${toPlace}`)) setIsAirportTransfer(true)
+                    }}
+                    required
+                    placeholder="e.g. Delhi Airport (DEL)"
+                    maxLength="150"
+                  />
                 </label>
                 <button type="button" className="cab-swap-btn" onClick={swapPlaces} title="Swap pickup and drop" aria-label="Swap pickup and drop">
                   <ArrowLeftRight size={16} />
                 </button>
                 <label className="cab-input-box">
                   <span><Navigation size={14} /> Drop location</span>
-                  <input value={toPlace} onChange={(e) => setToPlace(e.target.value)} required placeholder="e.g. Manali, Himachal Pradesh" maxLength="150" />
+                  <input
+                    value={toPlace}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setToPlace(val)
+                      if (/airport/i.test(`${fromPlace} ${val}`)) setIsAirportTransfer(true)
+                    }}
+                    required
+                    placeholder="e.g. Manali, Himachal Pradesh"
+                    maxLength="150"
+                  />
                 </label>
               </div>
 
@@ -1335,26 +1378,84 @@ function TransferPage() {
               <div className="cab-section-divider" />
 
               <div className="cab-subhead">
-                <h2>2. Choose Cab Type</h2>
-                <p>Select the vehicle size that fits your group and luggage.</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <div>
+                    <h2>2. Choose Cab Type</h2>
+                    <p>Select the vehicle size and route fare type.</p>
+                  </div>
+                  <div className="trip-type-toggle" role="radiogroup" aria-label="Route fare type">
+                    <button
+                      type="button"
+                      className={!isAirportTransfer ? 'active' : ''}
+                      onClick={() => setIsAirportTransfer(false)}
+                    >
+                      Outstation (Per km)
+                    </button>
+                    <button
+                      type="button"
+                      className={isAirportTransfer ? 'active' : ''}
+                      onClick={() => setIsAirportTransfer(true)}
+                    >
+                      City ↔ Airport
+                    </button>
+                  </div>
+                </div>
               </div>
+
+              {isAirportTransfer && (
+                <div style={{ background: '#f4f8ff', border: '1px solid #d7e5fb', borderRadius: 12, padding: 12, marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                    <strong style={{ fontSize: '0.86rem', color: '#0f2d5c' }}>City ↔ Airport Distance Slab</strong>
+                    <small style={{ fontSize: '0.78rem', color: '#475569' }}>Fixed fare up to 50 km · 50+ km uses vehicle per-km rate</small>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8 }}>
+                    {AIRPORT_SLABS.map((slab) => (
+                      <button
+                        type="button"
+                        key={slab.id}
+                        onClick={() => setAirportSlab(slab.id)}
+                        style={{
+                          textAlign: 'left',
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          border: airportSlab === slab.id ? '1.5px solid #0f56b3' : '1px solid #cbd5e1',
+                          background: airportSlab === slab.id ? '#e7f0ff' : '#ffffff',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, fontSize: '0.82rem', color: '#0f172a' }}>{slab.label}</div>
+                        <div style={{ fontWeight: 600, fontSize: '0.78rem', color: '#0f56b3' }}>{slab.price}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="cab-fleet-grid">
-                {CAB_FLEET.map((cab) => (
-                  <button
-                    type="button"
-                    key={cab.id}
-                    className={`cab-fleet-option ${vehicleType === cab.id ? 'selected' : ''}`}
-                    onClick={() => setVehicleType(cab.id)}
-                  >
-                    <div className="cab-fleet-top">
-                      <Car size={18} />
-                      <strong>{cab.label}</strong>
-                      <em style={{ marginLeft: 'auto', fontStyle: 'normal', fontWeight: 700, fontSize: '0.8rem', color: '#0f56b3', background: '#e0edff', padding: '2px 8px', borderRadius: 999 }}>{cab.rate}</em>
-                    </div>
-                    <span>{cab.seats}</span>
-                    <small>{cab.note}</small>
-                  </button>
-                ))}
+                {CAB_FLEET.map((cab) => {
+                  const displayRate =
+                    cab.id === 'Tempo Traveller'
+                      ? 'Contact Admin'
+                      : isAirportTransfer && airportSlab !== '50_plus'
+                        ? selectedSlab?.price
+                        : cab.rate
+                  return (
+                    <button
+                      type="button"
+                      key={cab.id}
+                      className={`cab-fleet-option ${vehicleType === cab.id ? 'selected' : ''}`}
+                      onClick={() => setVehicleType(cab.id)}
+                    >
+                      <div className="cab-fleet-top">
+                        <Car size={18} />
+                        <strong>{cab.label}</strong>
+                        <em style={{ marginLeft: 'auto', fontStyle: 'normal', fontWeight: 700, fontSize: '0.8rem', color: '#0f56b3', background: '#e0edff', padding: '2px 8px', borderRadius: 999 }}>{displayRate}</em>
+                      </div>
+                      <span>{cab.seats}</span>
+                      <small>{cab.note}</small>
+                    </button>
+                  )
+                })}
               </div>
 
               <div className="cab-section-divider" />
@@ -1398,7 +1499,7 @@ function TransferPage() {
                   <div><span>Return Date</span><strong>{returnDate ? new Date(`${returnDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not selected'}</strong></div>
                 )}
                 <div><span>Cab Type</span><strong>{vehicleType}</strong></div>
-                <div><span>Rate</span><strong>{selectedCab?.rate || 'On call'}</strong></div>
+                <div><span>Fare</span><strong>{effectiveFareLabel}</strong></div>
                 <div><span>Travellers</span><strong>{passengers} {passengers === 1 ? 'person' : 'people'}</strong></div>
               </div>
               <div className="cab-summary-perks">
