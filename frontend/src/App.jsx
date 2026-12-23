@@ -1220,6 +1220,7 @@ function TransferPage() {
   const [error, setError] = useState('')
   const [created, setCreated] = useState(null)
   const [showPriceModal, setShowPriceModal] = useState(true)
+  const [locating, setLocating] = useState(false)
 
   useEffect(() => {
     if (!showPriceModal) return
@@ -1233,6 +1234,55 @@ function TransferPage() {
   const swapPlaces = () => {
     setFromPlace(toPlace)
     setToPlace(fromPlace)
+  }
+
+  const fetchDeviceLocation = () => {
+    if (!navigator.geolocation) {
+      setError('Location access is not supported by this browser.')
+      return
+    }
+    setError('')
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        const { latitude, longitude } = coords
+        try {
+          const resp = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`,
+            { headers: { Accept: 'application/json' } }
+          )
+          if (!resp.ok) throw new Error('Reverse geocode failed')
+          const geo = await resp.json()
+          const addr = geo?.address || {}
+          const parts = [
+            addr.road || addr.neighbourhood || addr.suburb,
+            addr.city || addr.town || addr.village || addr.county,
+            addr.state,
+          ].filter(Boolean)
+          const label = (parts.length > 0 ? parts.join(', ') : geo?.display_name || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`).slice(0, 150)
+          setFromPlace(label)
+          if (/airport/i.test(`${label} ${toPlace}`)) setIsAirportTransfer(true)
+          showToast('Current location added as pickup')
+        } catch {
+          const coordsLabel = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
+          setFromPlace(coordsLabel)
+          showToast('GPS coordinates added as pickup')
+        } finally {
+          setLocating(false)
+        }
+      },
+      (geoErr) => {
+        setLocating(false)
+        if (geoErr.code === 1) {
+          setError('Location permission denied. Please allow location access or type your pickup location.')
+        } else if (geoErr.code === 3) {
+          setError('Location request timed out. Please try again or enter pickup manually.')
+        } else {
+          setError('Unable to fetch current location. Please enter pickup manually.')
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    )
   }
 
   const submit = async (e) => {
@@ -1416,7 +1466,30 @@ function TransferPage() {
 
               <div className="cab-route-grid">
                 <label className="cab-input-box">
-                  <span><MapPin size={14} /> Pickup location</span>
+                  <span style={{ justifyContent: 'space-between', width: '100%' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><MapPin size={14} /> Pickup location</span>
+                    <button
+                      type="button"
+                      onClick={fetchDeviceLocation}
+                      disabled={locating}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        color: '#0f56b3',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        textTransform: 'none',
+                        letterSpacing: 0,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: 0,
+                        cursor: locating ? 'wait' : 'pointer',
+                      }}
+                    >
+                      <Navigation size={12} /> {locating ? 'Locating…' : 'Use my location'}
+                    </button>
+                  </span>
                   <input
                     value={fromPlace}
                     onChange={(e) => {
