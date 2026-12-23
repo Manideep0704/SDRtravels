@@ -2236,10 +2236,26 @@ function PasswordInput({ value, onChange, name, placeholder = 'Enter password', 
   )
 }
 
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}`))
+    reader.readAsDataURL(file)
+  })
+}
+
 function AdminAgents({ agents, onAgentCreated, onAgentUpdated, onAgentDeleted }) {
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+
+  const uploadOptionalDoc = async (file) => {
+    if (!file || !file.size) return null
+    const dataUrl = await readFileAsDataUrl(file)
+    const uploaded = await api.uploadAgentDocument(file.name, dataUrl)
+    return uploaded.url
+  }
 
   const submit = async (e) => {
     e.preventDefault()
@@ -2248,10 +2264,24 @@ function AdminAgents({ agents, onAgentCreated, onAgentUpdated, onAgentDeleted })
     const data = new FormData(form)
     setSaving(true)
     try {
+      const [rcDocUrl, dlDocUrl, fitnessDocUrl, permitDocUrl] = await Promise.all([
+        uploadOptionalDoc(data.get('rcFile')),
+        uploadOptionalDoc(data.get('dlFile')),
+        uploadOptionalDoc(data.get('fitnessFile')),
+        uploadOptionalDoc(data.get('permitFile')),
+      ])
+
       const created = await api.createAgent({
         name: String(data.get('name') || '').trim(),
         email: String(data.get('email') || '').trim(),
         password: String(data.get('password') || ''),
+        vehicleName: String(data.get('vehicleName') || '').trim() || null,
+        vehicleNumber: String(data.get('vehicleNumber') || '').trim() || null,
+        permitDetails: String(data.get('permitDetails') || '').trim() || null,
+        rcDocUrl,
+        dlDocUrl,
+        fitnessDocUrl,
+        permitDocUrl,
       })
       onAgentCreated(created)
       form.reset()
@@ -2285,6 +2315,23 @@ function AdminAgents({ agents, onAgentCreated, onAgentUpdated, onAgentDeleted })
             <label>Agent email<input name="email" type="email" required placeholder="agent@sdrtours.travel" maxLength="254" /></label>
             <label className="full-field">Password<PasswordInput name="password" minLength={4} placeholder="Minimum 4 characters" /></label>
           </div>
+
+          <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--line, #e2e8f0)' }}>
+            <h3 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 4 }}>Vehicle &amp; Documents (Optional)</h3>
+            <p style={{ fontSize: '0.82rem', color: 'var(--muted, #64748b)', marginBottom: 12 }}>
+              Upload vehicle details if applicable. RC, Driving Licence, Fitness, and Permit are all optional.
+            </p>
+            <div className="field-grid">
+              <label>Vehicle name (Optional)<input name="vehicleName" placeholder="e.g. Toyota Innova Crysta / Tempo Traveller" maxLength="120" /></label>
+              <label>Vehicle number (Optional)<input name="vehicleNumber" placeholder="e.g. TS 09 AB 1234" maxLength="40" /></label>
+              <label className="full-field">Permit / vehicle details (Optional)<input name="permitDetails" placeholder="e.g. All India Tourist Permit, 7-seater AC" maxLength="500" /></label>
+              <label>RC document (Optional)<input name="rcFile" type="file" accept="image/*,.pdf" /></label>
+              <label>Driving licence (Optional)<input name="dlFile" type="file" accept="image/*,.pdf" /></label>
+              <label>Fitness certificate (Optional)<input name="fitnessFile" type="file" accept="image/*,.pdf" /></label>
+              <label>Permit document (Optional)<input name="permitFile" type="file" accept="image/*,.pdf" /></label>
+            </div>
+          </div>
+
           {error && <p className="form-error">{error}</p>}
           <button className="button button-dark" style={{ marginTop: 14 }} disabled={saving}>{saving ? 'Creating…' : 'Create Agent'}</button>
         </form>
@@ -2293,35 +2340,75 @@ function AdminAgents({ agents, onAgentCreated, onAgentUpdated, onAgentDeleted })
       <div className="admin-panel table-panel">
         <div className="table-wrap">
           <table>
-            <thead><tr><th>AGENT</th><th>EMAIL</th><th>STATUS</th><th>CREATED</th><th>ACTIONS</th></tr></thead>
+            <thead><tr><th>AGENT</th><th>EMAIL</th><th>VEHICLE &amp; DOCS</th><th>STATUS</th><th>CREATED</th><th>ACTIONS</th></tr></thead>
             <tbody>
-              {agents.map((a) => (
-                <tr key={a.id}>
-                  <td>
-                    <div className="traveller-cell">
-                      <span className="request-avatar">{a.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}</span>
-                      <div><strong>{a.name}</strong><small>Agent</small></div>
-                    </div>
-                  </td>
-                  <td>{a.email}</td>
-                  <td>
-                    <span className={`status-pill ${a.active ? 'status-confirmed' : 'status-cancelled'}`}>
-                      {a.active ? 'ACTIVE' : 'DISABLED'}
-                    </span>
-                  </td>
-                  <td>{new Date(a.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
-                  <td>
-                    <span className="table-actions">
-                      <button className="action-btn" onClick={() => onAgentUpdated(a.id, { active: !a.active })}>
-                        {a.active ? 'Disable' : 'Enable'}
-                      </button>
-                      <button className="action-btn action-reject" title="Delete agent" onClick={() => onAgentDeleted(a.id)}>
-                        <Trash2 size={14} />
-                      </button>
-                    </span>
-                  </td>
-                </tr>
-              ))}
+              {agents.map((a) => {
+                const docs = [
+                  ['RC', a.rcDocUrl],
+                  ['DL', a.dlDocUrl],
+                  ['Fitness', a.fitnessDocUrl],
+                  ['Permit', a.permitDocUrl],
+                ].filter(([, url]) => Boolean(url))
+                return (
+                  <tr key={a.id}>
+                    <td>
+                      <div className="traveller-cell">
+                        <span className="request-avatar">{a.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}</span>
+                        <div><strong>{a.name}</strong><small>Agent</small></div>
+                      </div>
+                    </td>
+                    <td>{a.email}</td>
+                    <td>
+                      {(a.vehicleName || a.vehicleNumber || a.permitDetails || docs.length > 0) ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          {(a.vehicleName || a.vehicleNumber) && (
+                            <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>
+                              {[a.vehicleName, a.vehicleNumber].filter(Boolean).join(' · ')}
+                            </span>
+                          )}
+                          {a.permitDetails && (
+                            <small style={{ color: 'var(--muted, #64748b)' }}>{a.permitDetails}</small>
+                          )}
+                          {docs.length > 0 && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                              {docs.map(([label, url]) => (
+                                <a
+                                  key={label}
+                                  href={url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="action-btn"
+                                  style={{ textDecoration: 'none', fontSize: '0.75rem', padding: '2px 8px' }}
+                                >
+                                  {label}
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span style={{ color: 'var(--muted, #94a3b8)' }}>—</span>
+                      )}
+                    </td>
+                    <td>
+                      <span className={`status-pill ${a.active ? 'status-confirmed' : 'status-cancelled'}`}>
+                        {a.active ? 'ACTIVE' : 'DISABLED'}
+                      </span>
+                    </td>
+                    <td>{new Date(a.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                    <td>
+                      <span className="table-actions">
+                        <button className="action-btn" onClick={() => onAgentUpdated(a.id, { active: !a.active })}>
+                          {a.active ? 'Disable' : 'Enable'}
+                        </button>
+                        <button className="action-btn action-reject" title="Delete agent" onClick={() => onAgentDeleted(a.id)}>
+                          <Trash2 size={14} />
+                        </button>
+                      </span>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>

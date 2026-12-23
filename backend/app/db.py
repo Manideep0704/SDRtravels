@@ -382,10 +382,30 @@ def init_db() -> None:
                 password_hash TEXT NOT NULL,
                 salt TEXT NOT NULL,
                 active INTEGER NOT NULL DEFAULT 1,
+                vehicle_name TEXT,
+                vehicle_number TEXT,
+                rc_doc_url TEXT,
+                dl_doc_url TEXT,
+                fitness_doc_url TEXT,
+                permit_doc_url TEXT,
+                permit_details TEXT,
                 created_at TEXT NOT NULL
             );
             """
         )
+
+        a_cols = {r[1] for r in conn.execute("PRAGMA table_info(agents)").fetchall()}
+        for col_name in (
+            "vehicle_name",
+            "vehicle_number",
+            "rc_doc_url",
+            "dl_doc_url",
+            "fitness_doc_url",
+            "permit_doc_url",
+            "permit_details",
+        ):
+            if col_name not in a_cols:
+                conn.execute(f"ALTER TABLE agents ADD COLUMN {col_name} TEXT")
 
         cols = {r[1] for r in conn.execute("PRAGMA table_info(packages)").fetchall()}
         if "gallery_image" not in cols:

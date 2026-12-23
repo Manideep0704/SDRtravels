@@ -62,6 +62,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  uploadAgentDocument: (filename, data) =>
+    request('/agents/upload', {
+      method: 'POST',
+      body: JSON.stringify({ filename, data }),
+    }),
   updateAgent: (id, payload) =>
     request(`/agents/${id}`, {
       method: 'PATCH',
