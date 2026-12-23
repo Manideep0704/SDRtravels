@@ -1221,6 +1221,7 @@ function TransferPage() {
   const [created, setCreated] = useState(null)
   const [showPriceModal, setShowPriceModal] = useState(true)
   const [locating, setLocating] = useState(false)
+  const [pickupPinUrl, setPickupPinUrl] = useState('')
 
   useEffect(() => {
     if (!showPriceModal) return
@@ -1246,27 +1247,36 @@ function TransferPage() {
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
         const { latitude, longitude } = coords
+        const mapsUrl = `https://www.google.com/maps?q=${latitude.toFixed(6)},${longitude.toFixed(6)}`
+        setPickupPinUrl(mapsUrl)
         try {
           const resp = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`,
+            `https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&addressdetails=1&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`,
             { headers: { Accept: 'application/json' } }
           )
           if (!resp.ok) throw new Error('Reverse geocode failed')
           const geo = await resp.json()
           const addr = geo?.address || {}
           const parts = [
-            addr.road || addr.neighbourhood || addr.suburb,
+            addr.house_number,
+            addr.building || addr.amenity,
+            addr.road,
+            addr.neighbourhood || addr.residential,
+            addr.suburb,
             addr.city || addr.town || addr.village || addr.county,
-            addr.state,
+            addr.postcode,
           ].filter(Boolean)
-          const label = (parts.length > 0 ? parts.join(', ') : geo?.display_name || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`).slice(0, 150)
+          const rawLabel = parts.length >= 2
+            ? parts.join(', ')
+            : (geo?.display_name || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`).replace(/,\s*India$/i, '')
+          const label = rawLabel.slice(0, 150)
           setFromPlace(label)
           if (/airport/i.test(`${label} ${toPlace}`)) setIsAirportTransfer(true)
-          showToast('Current location added as pickup')
+          showToast('Exact address & Google Maps pin added')
         } catch {
           const coordsLabel = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
           setFromPlace(coordsLabel)
-          showToast('GPS coordinates added as pickup')
+          showToast('GPS pin added for driver navigation')
         } finally {
           setLocating(false)
         }
@@ -1299,7 +1309,8 @@ function TransferPage() {
     const fareNote = isAirportTransfer
       ? `Airport Transfer (${selectedSlab?.label}): ${effectiveFareLabel}`
       : `Rate: ${effectiveFareLabel}`
-    const combinedNotes = userNotes ? `${fareNote} | ${userNotes}` : fareNote
+    const pinNote = pickupPinUrl ? `Pickup GPS: ${pickupPinUrl}` : ''
+    const combinedNotes = [fareNote, pinNote, userNotes].filter(Boolean).join(' | ').slice(0, 500)
     try {
       const res = await api.createTransfer({
         name: String(data.get('name') || '').trim(),
@@ -1520,6 +1531,24 @@ function TransferPage() {
                   />
                 </label>
               </div>
+              {pickupPinUrl && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: -4, marginBottom: 12, padding: '7px 12px', borderRadius: 10, background: '#eef6ff', border: '1px solid #cce0fb', fontSize: '0.8rem', color: '#0b3b82' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <MapPin size={14} />
+                    <span>Exact GPS pin attached for driver · </span>
+                    <a href={pickupPinUrl} target="_blank" rel="noreferrer" style={{ color: '#0f56b3', fontWeight: 700, textDecoration: 'underline' }}>
+                      Verify on Google Maps
+                    </a>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPickupPinUrl('')}
+                    style={{ border: 'none', background: 'transparent', color: '#64748b', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                  >
+                    Remove pin
+                  </button>
+                </div>
+              )}
 
               <div className="cab-dates-grid">
                 <label className="cab-input-box">
