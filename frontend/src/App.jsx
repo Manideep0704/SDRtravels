@@ -1189,7 +1189,8 @@ const CAB_FLEET = [
 ]
 
 const AIRPORT_SLABS = [
-  { id: 'up_to_30', label: 'Up to 30 km', price: '₹1,500 Fixed' },
+  { id: 'up_to_15', label: 'Up to 15 km', price: '₹1,000 Fixed' },
+  { id: '15_to_30', label: '15 – 30 km', price: '₹1,500 Fixed' },
   { id: '30_to_50', label: '30 – 50 km', price: '₹2,000 Fixed' },
   { id: '50_plus', label: '50+ km', price: 'Per-km by vehicle' },
 ]
@@ -1205,7 +1206,7 @@ function TransferPage() {
   const [isAirportTransfer, setIsAirportTransfer] = useState(() =>
     /airport/i.test(`${searchParams.get('from') || ''} ${searchParams.get('to') || ''}`)
   )
-  const [airportSlab, setAirportSlab] = useState('up_to_30')
+  const [airportSlab, setAirportSlab] = useState('up_to_15')
   const selectedCab = CAB_FLEET.find((c) => c.id === vehicleType)
   const selectedSlab = AIRPORT_SLABS.find((s) => s.id === airportSlab)
   const effectiveFareLabel =
