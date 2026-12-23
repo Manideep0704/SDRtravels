@@ -1182,9 +1182,9 @@ function ContactPage() {
 }
 
 const CAB_FLEET = [
-  { id: 'Sedan', label: 'Sedan', seats: 'Up to 4 seats', note: 'Dzire, Etios or similar' },
-  { id: 'SUV / Innova', label: 'SUV / Innova', seats: 'Up to 6 seats', note: 'Innova Crysta, Ertiga' },
-  { id: 'Tempo Traveller', label: 'Tempo Traveller', seats: '7–14 seats', note: 'Group & family travel' },
+  { id: 'Sedan', label: 'Sedan', seats: 'Up to 4 seats', rate: '₹14 / km', note: 'Dzire, Etios or similar' },
+  { id: 'SUV', label: 'SUV', seats: 'Up to 6 seats', rate: '₹18 / km', note: 'Ertiga, Scorpio or similar' },
+  { id: 'Innova Crysta', label: 'Innova Crysta', seats: '6–7 seats', rate: '₹25 / km', note: 'Premium AC MPV' },
 ]
 
 function TransferPage() {
@@ -1194,7 +1194,8 @@ function TransferPage() {
   const [toPlace, setToPlace] = useState(searchParams.get('to') || '')
   const [travelDate, setTravelDate] = useState(searchParams.get('date') || '')
   const [returnDate, setReturnDate] = useState('')
-  const [vehicleType, setVehicleType] = useState('SUV / Innova')
+  const [vehicleType, setVehicleType] = useState('SUV')
+  const selectedCab = CAB_FLEET.find((c) => c.id === vehicleType)
   const [passengers, setPassengers] = useState(2)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -1347,6 +1348,7 @@ function TransferPage() {
                     <div className="cab-fleet-top">
                       <Car size={18} />
                       <strong>{cab.label}</strong>
+                      <em style={{ marginLeft: 'auto', fontStyle: 'normal', fontWeight: 700, fontSize: '0.8rem', color: '#0f56b3', background: '#e0edff', padding: '2px 8px', borderRadius: 999 }}>{cab.rate}</em>
                     </div>
                     <span>{cab.seats}</span>
                     <small>{cab.note}</small>
@@ -1395,6 +1397,7 @@ function TransferPage() {
                   <div><span>Return Date</span><strong>{returnDate ? new Date(`${returnDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not selected'}</strong></div>
                 )}
                 <div><span>Cab Type</span><strong>{vehicleType}</strong></div>
+                <div><span>Rate</span><strong>{selectedCab?.rate || 'On call'}</strong></div>
                 <div><span>Travellers</span><strong>{passengers} {passengers === 1 ? 'person' : 'people'}</strong></div>
               </div>
               <div className="cab-summary-perks">
