@@ -215,13 +215,13 @@ class AgentCreate(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     email: EmailStr
     password: str = Field(min_length=4, max_length=128)
-    vehicleName: Optional[str] = Field(default=None, max_length=120)
-    vehicleNumber: Optional[str] = Field(default=None, max_length=40)
-    rcDocUrl: Optional[str] = Field(default=None, max_length=500)
-    dlDocUrl: Optional[str] = Field(default=None, max_length=500)
+    vehicleName: str = Field(min_length=2, max_length=120)
+    vehicleNumber: str = Field(min_length=2, max_length=40)
+    rcDocUrl: str = Field(min_length=5, max_length=500)
+    dlDocUrl: str = Field(min_length=5, max_length=500)
     fitnessDocUrl: Optional[str] = Field(default=None, max_length=500)
-    permitDocUrl: Optional[str] = Field(default=None, max_length=500)
-    permitDetails: Optional[str] = Field(default=None, max_length=500)
+    permitDocUrl: str = Field(min_length=5, max_length=500)
+    permitDetails: str = Field(min_length=2, max_length=500)
 
 
 class AgentUpdate(BaseModel):

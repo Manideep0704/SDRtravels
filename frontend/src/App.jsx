@@ -2317,18 +2317,18 @@ function AdminAgents({ agents, onAgentCreated, onAgentUpdated, onAgentDeleted })
           </div>
 
           <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--line, #e2e8f0)' }}>
-            <h3 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 4 }}>Vehicle &amp; Documents (Optional)</h3>
+            <h3 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 4 }}>Vehicle &amp; Documents</h3>
             <p style={{ fontSize: '0.82rem', color: 'var(--muted, #64748b)', marginBottom: 12 }}>
-              Upload vehicle details if applicable. RC, Driving Licence, Fitness, and Permit are all optional.
+              Enter vehicle details and upload RC, Driving Licence, and Permit. Fitness certificate is optional.
             </p>
             <div className="field-grid">
-              <label>Vehicle name (Optional)<input name="vehicleName" placeholder="e.g. Toyota Innova Crysta / Tempo Traveller" maxLength="120" /></label>
-              <label>Vehicle number (Optional)<input name="vehicleNumber" placeholder="e.g. TS 09 AB 1234" maxLength="40" /></label>
-              <label className="full-field">Permit / vehicle details (Optional)<input name="permitDetails" placeholder="e.g. All India Tourist Permit, 7-seater AC" maxLength="500" /></label>
-              <label>RC document (Optional)<input name="rcFile" type="file" accept="image/*,.pdf" /></label>
-              <label>Driving licence (Optional)<input name="dlFile" type="file" accept="image/*,.pdf" /></label>
+              <label>Vehicle name<input name="vehicleName" required placeholder="e.g. Toyota Innova Crysta / Tempo Traveller" maxLength="120" /></label>
+              <label>Vehicle number<input name="vehicleNumber" required placeholder="e.g. TS 09 AB 1234" maxLength="40" /></label>
+              <label className="full-field">Permit / required details<input name="permitDetails" required placeholder="e.g. All India Tourist Permit, 7-seater AC" maxLength="500" /></label>
+              <label>RC document<input name="rcFile" type="file" required accept="image/*,.pdf" /></label>
+              <label>Driving licence<input name="dlFile" type="file" required accept="image/*,.pdf" /></label>
               <label>Fitness certificate (Optional)<input name="fitnessFile" type="file" accept="image/*,.pdf" /></label>
-              <label>Permit document (Optional)<input name="permitFile" type="file" accept="image/*,.pdf" /></label>
+              <label>Permit document<input name="permitFile" type="file" required accept="image/*,.pdf" /></label>
             </div>
           </div>
 
