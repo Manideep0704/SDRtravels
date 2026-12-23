@@ -1299,8 +1299,11 @@ function TransferPage() {
           onClick={() => setShowPriceModal(false)}
         >
           <div className="offer-modal cab-price-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="offer-modal-head">
-              <span id="cab-price-modal-title"><Car size={16} /> Cab Fare &amp; Tariff List</span>
+            <div className="cab-tariff-head">
+              <div>
+                <h2 id="cab-price-modal-title"><Car size={17} /> Cab Fare &amp; Tariff Chart</h2>
+                <p>Transparent outstation &amp; airport rates · Zero hidden fees</p>
+              </div>
               <button
                 type="button"
                 className="offer-modal-close"
@@ -1310,17 +1313,21 @@ function TransferPage() {
                 <X size={16} />
               </button>
             </div>
-            <div className="offer-modal-body">
-              <div className="cab-price-section">
-                <h3>Outstation Rates (Per km)</h3>
-                <div className="cab-price-list">
+
+            <div className="cab-tariff-body">
+              <div className="cab-tariff-col">
+                <div className="cab-tariff-col-title">
+                  <span>Outstation Rates</span>
+                  <small>Per km</small>
+                </div>
+                <div className="cab-tariff-table">
                   {CAB_FLEET.map((cab) => (
-                    <div key={cab.id} className="cab-price-row">
-                      <div>
+                    <div key={cab.id} className="cab-tariff-row">
+                      <div className="cab-tariff-vehicle">
                         <strong>{cab.label}</strong>
                         <small>{cab.seats} · {cab.note}</small>
                       </div>
-                      <span className={`cab-price-badge${cab.id === 'Tempo Traveller' ? ' is-contact' : ''}`}>
+                      <span className={`cab-tariff-price${cab.id === 'Tempo Traveller' ? ' is-contact' : ''}`}>
                         {cab.rate}
                       </span>
                     </div>
@@ -1328,30 +1335,39 @@ function TransferPage() {
                 </div>
               </div>
 
-              <div className="cab-price-section">
-                <h3>City ↔ Airport Fixed Rates</h3>
-                <div className="cab-price-list">
+              <div className="cab-tariff-col">
+                <div className="cab-tariff-col-title">
+                  <span>City ↔ Airport</span>
+                  <small>Fixed fare</small>
+                </div>
+                <div className="cab-tariff-table">
                   {AIRPORT_SLABS.map((slab) => (
-                    <div key={slab.id} className="cab-price-row">
-                      <div>
+                    <div key={slab.id} className="cab-tariff-row">
+                      <div className="cab-tariff-vehicle">
                         <strong>{slab.label}</strong>
+                        <small>{slab.id === '50_plus' ? 'Charged by vehicle rate' : 'One-way pickup or drop'}</small>
                       </div>
-                      <span className="cab-price-badge">{slab.price}</span>
+                      <span className="cab-tariff-price">
+                        {slab.price.replace(' Fixed', '')}
+                      </span>
                     </div>
                   ))}
                 </div>
-                <p className="cab-price-note">
-                  Fixed airport rates apply to Sedan, SUV, and Innova Crysta. For Tempo Traveller, please contact admin.
-                </p>
+                <div className="cab-tariff-info">
+                  <ShieldCheck size={14} />
+                  <span>Fixed airport slabs apply to Sedan, SUV &amp; Innova Crysta. Tempo Traveller is on request (Contact Admin).</span>
+                </div>
               </div>
+            </div>
 
+            <div className="cab-tariff-footer">
+              <span className="cab-tariff-phone"><Phone size={14} /> Helpdesk: <strong>+91 87124 14494</strong></span>
               <button
                 type="button"
-                className="button button-dark"
-                style={{ width: '100%' }}
+                className="button button-dark cab-tariff-cta"
                 onClick={() => setShowPriceModal(false)}
               >
-                Got it, Book a Cab <ArrowRight size={16} />
+                Continue to Booking <ArrowRight size={15} />
               </button>
             </div>
           </div>

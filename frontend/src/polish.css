@@ -3550,74 +3550,205 @@ td {
 }
 
 .cab-price-modal {
-  max-width: 500px;
+  max-width: 720px;
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 24px 64px rgba(7, 25, 54, 0.34);
 }
 
-.cab-price-section {
+.cab-tariff-head {
+  background: linear-gradient(120deg, #072452 0%, #0f4ea3 100%);
+  color: #ffffff;
+  padding: 18px 22px;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
-.cab-price-section h3 {
-  font-family: Manrope, sans-serif;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #082e69;
+.cab-tariff-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   margin: 0;
+  font-family: Manrope, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #ffffff;
 }
 
-.cab-price-list {
+.cab-tariff-head p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.cab-tariff-body {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 20px;
+  padding: 20px 22px;
+  background: #ffffff;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.cab-tariff-col {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
-.cab-price-row {
+.cab-tariff-col-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #0f4ea3;
+}
+
+.cab-tariff-col-title span {
+  font-family: Manrope, sans-serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #072452;
+}
+
+.cab-tariff-col-title small {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cab-tariff-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.cab-tariff-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #f5f9ff;
-  border: 1px solid var(--border-subtle);
+  padding: 11px 4px;
+  border-bottom: 1px solid #e6edf5;
 }
 
-.cab-price-row strong {
+.cab-tariff-row:last-child {
+  border-bottom: 0;
+}
+
+.cab-tariff-vehicle {
+  min-width: 0;
+}
+
+.cab-tariff-vehicle strong {
   display: block;
   font-size: 14px;
-  color: var(--text-main);
+  font-weight: 700;
+  color: #0f172a;
 }
 
-.cab-price-row small {
+.cab-tariff-vehicle small {
   display: block;
   font-size: 12px;
-  color: var(--text-muted);
+  color: #64748b;
+  margin-top: 1px;
 }
 
-.cab-price-badge {
+.cab-tariff-price {
   flex-shrink: 0;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: #e0edff;
-  color: #0f56b3;
-  font-size: 12px;
-  font-weight: 700;
+  font-family: Manrope, sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #0f4ea3;
   white-space: nowrap;
 }
 
-.cab-price-badge.is-contact {
-  background: #fef3c7;
+.cab-tariff-price.is-contact {
+  font-size: 11.5px;
+  font-weight: 700;
   color: #92400e;
+  background: #fef3c7;
+  padding: 3px 9px;
+  border-radius: 999px;
 }
 
-.cab-price-note {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--text-muted);
+.cab-tariff-info {
+  margin-top: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f4f7fc;
+  border: 1px solid #dce6f4;
+  color: #475569;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.cab-tariff-info svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #0f4ea3;
+}
+
+.cab-tariff-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 22px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+}
+
+.cab-tariff-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.cab-tariff-phone strong {
+  color: #0f172a;
+}
+
+.cab-tariff-cta {
+  padding: 10px 18px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .cab-tariff-body {
+    grid-template-columns: 1fr;
+    padding: 16px;
+    gap: 16px;
+  }
+
+  .cab-tariff-head {
+    padding: 15px 16px;
+  }
+
+  .cab-tariff-footer {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 16px;
+  }
+
+  .cab-tariff-phone {
+    justify-content: center;
+  }
 }
 
 .offer-modal-item p {
