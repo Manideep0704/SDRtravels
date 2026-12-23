@@ -12,7 +12,7 @@ services:
       - key: UPLOAD_DIR
         value: /app/uploads
       - key: CORS_ORIGINS
-        value: "*"
+        value: https://sdrtravels.shop,https://www.sdrtravels.shop,http://localhost:5173
       - key: ADMIN_USERNAME
         value: sdrtravels.official@gmail.com
       - key: ADMIN_PASSWORD
