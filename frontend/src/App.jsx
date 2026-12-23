@@ -1425,7 +1425,7 @@ function TransferPage() {
                       if (/airport/i.test(`${val} ${toPlace}`)) setIsAirportTransfer(true)
                     }}
                     required
-                    placeholder="e.g. Delhi Airport (DEL)"
+                    placeholder="e.g. Hyderabad Airport (HYD)"
                     maxLength="150"
                   />
                 </label>
@@ -1442,7 +1442,7 @@ function TransferPage() {
                       if (/airport/i.test(`${fromPlace} ${val}`)) setIsAirportTransfer(true)
                     }}
                     required
-                    placeholder="e.g. Manali, Himachal Pradesh"
+                    placeholder="e.g. Vijayawada, Andhra Pradesh"
                     maxLength="150"
                   />
                 </label>
