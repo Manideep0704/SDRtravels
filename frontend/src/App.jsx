@@ -2277,29 +2277,60 @@ function AdminPackages({ packages, onPackageCreated, onPackageUpdated, onPackage
   )
 }
 
-function AdminTransfers({ transfers, onUpdateTransferStatus }) {
+function parseTransferNotes(notes = '') {
+  const result = { pickupTime: '', fare: '', landmark: '', gpsUrl: '', other: [] }
+  String(notes || '').split('|').map((s) => s.trim()).filter(Boolean).forEach((part) => {
+    if (/^Pickup Time:/i.test(part)) result.pickupTime = part.replace(/^Pickup Time:\s*/i, '')
+    else if (/^Pickup GPS:/i.test(part)) result.gpsUrl = part.replace(/^Pickup GPS:\s*/i, '')
+    else if (/^Landmark:/i.test(part)) result.landmark = part.replace(/^Landmark:\s*/i, '')
+    else if (/^(Airport Transfer|Rate):/i.test(part)) result.fare = part
+    else result.other.push(part)
+  })
+  return result
+}
+
+function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSuperAdmin = false, onAssignTransfer }) {
   const [filter, setFilter] = useState('ALL')
   const [query, setQuery] = useState('')
+  const [assigningRef, setAssigningRef] = useState('')
   const needle = query.trim().toLowerCase()
+  const activeAgents = agents.filter((a) => a.active)
   const visible = transfers.filter((t) => {
     const statusOk = filter === 'ALL' || t.status === filter
-    const searchOk = !needle || `${t.name} ${t.mobile} ${t.fromPlace} ${t.toPlace} ${t.ref}`.toLowerCase().includes(needle)
+    const searchOk = !needle || `${t.name} ${t.mobile} ${t.fromPlace} ${t.toPlace} ${t.ref} ${t.assignedAgentName || ''}`.toLowerCase().includes(needle)
     return statusOk && searchOk
   })
+
+  const handleAssign = async (ref, rawVal) => {
+    if (!onAssignTransfer) return
+    setAssigningRef(ref)
+    try {
+      await onAssignTransfer(ref, rawVal ? Number(rawVal) : null)
+    } finally {
+      setAssigningRef('')
+    }
+  }
 
   return (
     <>
       <div className="admin-page-heading">
         <div>
-          <span className="section-label">Cab Bookings</span>
-          <h1>Cab Booking Requests</h1>
-          <p>Review pickup-and-drop routes and contact travellers directly.</p>
+          <span className="section-label">{isSuperAdmin ? 'Cab Dispatch & Bookings' : 'Driver Portal'}</span>
+          <h1>{isSuperAdmin ? 'Cab Booking Requests' : 'My Assigned Rides'}</h1>
+          <p>
+            {isSuperAdmin
+              ? 'Review pickup GPS pins, assign drivers, and track trip status.'
+              : 'Your assigned pickups with exact GPS location, time, and customer contact.'}
+          </p>
         </div>
       </div>
       <div className="admin-panel table-panel">
         <div className="table-toolbar">
           <div className="admin-tabs">
-            {['ALL', 'NEW', 'CONTACTED', 'CONFIRMED', 'CANCELLED'].map((v) => (
+            {(isSuperAdmin
+              ? ['ALL', 'NEW', 'CONTACTED', 'CONFIRMED', 'COMPLETED', 'CANCELLED']
+              : ['ALL', 'CONFIRMED', 'COMPLETED']
+            ).map((v) => (
               <button className={filter === v ? 'selected' : ''} onClick={() => setFilter(v)} key={v}>
                 {v === 'ALL' ? 'All' : v[0] + v.slice(1).toLowerCase()}
               </button>
@@ -2308,59 +2339,126 @@ function AdminTransfers({ transfers, onUpdateTransferStatus }) {
           <div className="table-toolbar-right">
             <label className="table-search">
               <Search size={14} />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search passenger, route, ref…" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search passenger, route, driver, ref…" />
             </label>
             <span className="filter-toggle"><Filter size={14} /> {visible.length} shown</span>
           </div>
         </div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>TRAVELLER</th><th>ROUTE (PICKUP → DROP)</th><th>DATE &amp; TRIP</th><th>SEATS &amp; CAB</th><th>STATUS</th><th>CONTACT</th><th>ACTIONS</th></tr></thead>
+            <thead>
+              <tr>
+                <th>TRAVELLER</th>
+                <th>ROUTE &amp; PICKUP PIN</th>
+                <th>DATE &amp; TIME</th>
+                <th>CAB &amp; FARE</th>
+                {isSuperAdmin && <th>ASSIGNED DRIVER</th>}
+                <th>STATUS</th>
+                <th>CONTACT</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
             <tbody>
-              {visible.map((t) => (
-                <tr key={t.ref}>
-                  <td>
-                    <div className="traveller-cell">
-                      <span className="request-avatar">{t.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span>
-                      <div>
-                        <strong>{t.name}</strong>
-                        <small><span className="ref-badge">{t.ref}</span></small>
+              {visible.map((t) => {
+                const parsed = parseTransferNotes(t.notes)
+                return (
+                  <tr key={t.ref}>
+                    <td>
+                      <div className="traveller-cell">
+                        <span className="request-avatar">{t.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span>
+                        <div>
+                          <strong>{t.name}</strong>
+                          <small><span className="ref-badge">{t.ref}</span></small>
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td><strong>{t.fromPlace}</strong><small>→ {t.toPlace}</small></td>
-                  <td>
-                    {new Date(`${t.travelDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    <small>{t.tripType}{t.returnDate ? ` · Return ${new Date(`${t.returnDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</small>
-                  </td>
-                  <td>{t.passengers} pax<small>{t.vehicleType}</small></td>
-                  <td><span className={`status-pill status-${t.status.toLowerCase()}`}>{t.status}</span></td>
-                  <td>
-                    <span className="contact-links">
-                      <a href={`tel:+91${t.mobile}`} title={`Call ${t.mobile}`}><Phone size={13} /> {t.mobile}</a>
-                      <a href={`mailto:${t.email}`} title={`Email ${t.email}`}><Mail size={13} /></a>
-                    </span>
-                  </td>
-                  <td>
-                    <span className="table-actions">
-                      {t.status === 'NEW' && (
-                        <button className="action-btn" title="Mark contacted" onClick={() => onUpdateTransferStatus(t.ref, 'CONTACTED')}><Phone size={13} /> Contacted</button>
+                    </td>
+                    <td style={{ maxWidth: 260 }}>
+                      <strong>{t.fromPlace}</strong>
+                      <small style={{ display: 'block' }}>→ {t.toPlace}</small>
+                      {parsed.landmark && (
+                        <small style={{ display: 'block', color: '#475569' }}>Landmark: {parsed.landmark}</small>
                       )}
-                      {(t.status === 'NEW' || t.status === 'CONTACTED') && (
-                        <>
-                          <button className="action-btn action-confirm" title="Confirm transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CONFIRMED')}><Check size={14} /> Confirm</button>
-                          <button className="action-btn action-reject" title="Cancel transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CANCELLED')}><X size={14} /></button>
-                        </>
+                      {parsed.gpsUrl && (
+                        <a href={parsed.gpsUrl} target="_blank" rel="noreferrer" className="cab-driver-map-btn">
+                          <MapPin size={12} /> {isSuperAdmin ? 'Open GPS Pin' : 'Navigate in Maps'} <ArrowUpRight size={12} />
+                        </a>
                       )}
-                    </span>
-                  </td>
-                </tr>
-              ))}
+                      {parsed.other.length > 0 && (
+                        <small style={{ display: 'block', color: '#64748b', marginTop: 2 }}>{parsed.other.join(' · ')}</small>
+                      )}
+                    </td>
+                    <td>
+                      {new Date(`${t.travelDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      {parsed.pickupTime && (
+                        <small style={{ display: 'block', fontWeight: 700, color: '#0f4ea3' }}>{parsed.pickupTime}</small>
+                      )}
+                      <small style={{ display: 'block' }}>
+                        {t.tripType}{t.returnDate ? ` · Return ${new Date(`${t.returnDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}
+                      </small>
+                    </td>
+                    <td>
+                      {t.passengers} pax · <strong>{t.vehicleType}</strong>
+                      {parsed.fare && <small style={{ display: 'block', color: '#0f4ea3', fontWeight: 600 }}>{parsed.fare}</small>}
+                    </td>
+                    {isSuperAdmin && (
+                      <td>
+                        <div className="driver-assign-cell">
+                          <select
+                            className="driver-assign-select"
+                            value={t.assignedAgentId || ''}
+                            disabled={assigningRef === t.ref}
+                            onChange={(e) => handleAssign(t.ref, e.target.value)}
+                          >
+                            <option value="">Unassigned</option>
+                            {activeAgents.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.name}{a.vehicleNumber ? ` (${a.vehicleNumber})` : ''}
+                              </option>
+                            ))}
+                          </select>
+                          {t.assignedAgentName && (
+                            <small>
+                              {[t.assignedVehicleName, t.assignedVehicleNumber].filter(Boolean).join(' · ') || 'Driver assigned'}
+                            </small>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                    <td><span className={`status-pill status-${t.status.toLowerCase()}`}>{t.status}</span></td>
+                    <td>
+                      <span className="contact-links">
+                        <a href={`tel:+91${t.mobile}`} title={`Call ${t.mobile}`}><Phone size={13} /> {t.mobile}</a>
+                        <a href={`mailto:${t.email}`} title={`Email ${t.email}`}><Mail size={13} /></a>
+                      </span>
+                    </td>
+                    <td>
+                      <span className="table-actions">
+                        {isSuperAdmin && t.status === 'NEW' && (
+                          <button className="action-btn" title="Mark contacted" onClick={() => onUpdateTransferStatus(t.ref, 'CONTACTED')}><Phone size={13} /> Contacted</button>
+                        )}
+                        {isSuperAdmin && (t.status === 'NEW' || t.status === 'CONTACTED') && (
+                          <>
+                            <button className="action-btn action-confirm" title="Confirm transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CONFIRMED')}><Check size={14} /> Confirm</button>
+                            <button className="action-btn action-reject" title="Cancel transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CANCELLED')}><X size={14} /></button>
+                          </>
+                        )}
+                        {t.status === 'CONFIRMED' && (
+                          <button className="action-btn action-confirm" title="Mark ride completed" onClick={() => onUpdateTransferStatus(t.ref, 'COMPLETED')}><Check size={14} /> Complete</button>
+                        )}
+                      </span>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
-        {visible.length === 0 && <div className="table-empty">No transfer requests match this filter.</div>}
-        <div className="table-bottom">Showing {visible.length} of {transfers.length} transfer requests</div>
+        {visible.length === 0 && (
+          <div className="table-empty">
+            {isSuperAdmin ? 'No transfer requests match this filter.' : 'No rides assigned to you yet.'}
+          </div>
+        )}
+        <div className="table-bottom">Showing {visible.length} of {transfers.length} {isSuperAdmin ? 'transfer requests' : 'assigned rides'}</div>
       </div>
     </>
   )
@@ -2921,8 +3019,19 @@ function AdminPage() {
     try {
       const updated = await api.updateTransferStatus(ref, status)
       setTransfers((rows) => rows.map((row) => (row.ref === ref ? updated : row)))
-    } catch {
-      // ignore failed update
+      showToast(`Ride ${ref} marked ${status}`)
+    } catch (err) {
+      showToast(err.message || 'Could not update ride status')
+    }
+  }
+
+  const assignTransfer = async (ref, agentId) => {
+    try {
+      const updated = await api.assignTransfer(ref, agentId)
+      setTransfers((rows) => rows.map((row) => (row.ref === ref ? updated : row)))
+      showToast(updated.assignedAgentName ? `Assigned to ${updated.assignedAgentName}` : 'Driver unassigned')
+    } catch (err) {
+      showToast(err.message || 'Could not assign driver')
     }
   }
 
@@ -2995,7 +3104,18 @@ function AdminPage() {
       <Routes>
         <Route index element={<AdminDashboard bookings={bookings} packages={packages} transfers={transfers} onUpdateStatus={updateStatus} isSuperAdmin={adminUser?.role === 'super_admin'} />} />
         <Route path="bookings" element={<AdminBookings bookings={bookings} onUpdateStatus={updateStatus} />} />
-        <Route path="transfers" element={<AdminTransfers transfers={transfers} onUpdateTransferStatus={updateTransferStatus} />} />
+        <Route
+          path="transfers"
+          element={
+            <AdminTransfers
+              transfers={transfers}
+              onUpdateTransferStatus={updateTransferStatus}
+              agents={agents}
+              isSuperAdmin={adminUser?.role === 'super_admin'}
+              onAssignTransfer={assignTransfer}
+            />
+          }
+        />
         {adminUser?.role === 'super_admin' && (
           <>
             <Route path="packages/*" element={<AdminPackages packages={packages} onPackageCreated={handlePackageCreated} onPackageUpdated={handlePackageUpdated} onPackageDeleted={handlePackageDeleted} />} />

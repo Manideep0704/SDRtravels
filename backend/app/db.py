@@ -361,6 +361,10 @@ def init_db() -> None:
                 vehicle_type TEXT NOT NULL DEFAULT 'SUV / Innova',
                 notes TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'NEW',
+                assigned_agent_id INTEGER,
+                assigned_agent_name TEXT,
+                assigned_vehicle_name TEXT,
+                assigned_vehicle_number TEXT,
                 created_at TEXT NOT NULL
             );
 
@@ -416,6 +420,14 @@ def init_db() -> None:
             conn.execute("ALTER TABLE transfers ADD COLUMN trip_type TEXT NOT NULL DEFAULT 'One Way'")
         if "return_date" not in t_cols:
             conn.execute("ALTER TABLE transfers ADD COLUMN return_date TEXT")
+        for col_name, col_type in (
+            ("assigned_agent_id", "INTEGER"),
+            ("assigned_agent_name", "TEXT"),
+            ("assigned_vehicle_name", "TEXT"),
+            ("assigned_vehicle_number", "TEXT"),
+        ):
+            if col_name not in t_cols:
+                conn.execute(f"ALTER TABLE transfers ADD COLUMN {col_name} {col_type}")
 
         pkg_count = conn.execute("SELECT COUNT(*) FROM packages").fetchone()[0]
         if pkg_count == 0:

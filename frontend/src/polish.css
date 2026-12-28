@@ -3964,6 +3964,62 @@ td {
   }
 }
 
+/* Driver Dispatch & Admin Controls */
+.cab-driver-map-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #e8f1ff;
+  border: 1px solid #bfd6f8;
+  color: #0f4ea3;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cab-driver-map-btn:hover {
+  background: #0f4ea3;
+  color: #ffffff;
+}
+
+.driver-assign-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 155px;
+}
+
+.driver-assign-select {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.driver-assign-select:focus {
+  border-color: #0f4ea3;
+  background: #ffffff;
+}
+
+.driver-assign-cell small {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.status-completed {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
 .offer-modal-item p {
   font-size: 13px;
   color: var(--text-muted);

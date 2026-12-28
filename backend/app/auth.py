@@ -113,7 +113,7 @@ def require_admin(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Agent account disabled or removed",
             )
-        return {"username": agent["email"], "role": "agent", "name": agent["name"]}
+        return {"id": agent["id"], "username": agent["email"], "role": "agent", "name": agent["name"]}
 
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session role")
 
