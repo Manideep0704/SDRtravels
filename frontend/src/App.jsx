@@ -1268,8 +1268,19 @@ function TransferPage() {
   }, [showPriceModal])
 
   const swapPlaces = () => {
-    setFromPlace(toPlace)
-    setToPlace(fromPlace)
+    const nextFrom = toPlace
+    const nextTo = fromPlace
+    setFromPlace(nextFrom)
+    setToPlace(nextTo)
+    if (isAirportTransfer) {
+      if (/airport/i.test(nextFrom) && !/airport/i.test(nextTo)) {
+        setAirportDirection('airport_to_city')
+      } else if (/airport/i.test(nextTo) && !/airport/i.test(nextFrom)) {
+        setAirportDirection('city_to_airport')
+      } else {
+        setAirportDirection((d) => (d === 'airport_to_city' ? 'city_to_airport' : 'airport_to_city'))
+      }
+    }
   }
 
   const applyPinnedCoords = async (latitude, longitude, toastMsg = 'Exact pickup pin updated') => {
@@ -1496,7 +1507,21 @@ function TransferPage() {
             </div>
             <div className="success-actions">
               <Link className="button button-dark" to={`/track?ref=${created.ref}`}>Track Booking <ArrowRight size={16} /></Link>
-              <button className="text-link" style={{ background: 'none', border: 'none', borderBottom: '1px solid rgba(20,61,122,0.35)' }} onClick={() => setCreated(null)}>Book Another Cab</button>
+              <button
+                className="text-link"
+                style={{ background: 'none', border: 'none', borderBottom: '1px solid rgba(20,61,122,0.35)' }}
+                onClick={() => {
+                  setCreated(null)
+                  setError('')
+                  setPickupTime('')
+                  setPickupLandmark('')
+                  setPickupPinUrl('')
+                  setPickupCoords(null)
+                  setShowMapPicker(false)
+                }}
+              >
+                Book Another Cab
+              </button>
             </div>
           </div>
         ) : (
@@ -1548,7 +1573,13 @@ function TransferPage() {
                     onChange={(e) => {
                       const val = e.target.value
                       setFromPlace(val)
-                      if (/airport/i.test(`${val} ${toPlace}`)) setIsAirportTransfer(true)
+                      const fromAir = /airport/i.test(val)
+                      const toAir = /airport/i.test(toPlace)
+                      if (fromAir || toAir) {
+                        setIsAirportTransfer(true)
+                        if (fromAir && !toAir) setAirportDirection('airport_to_city')
+                        else if (toAir && !fromAir) setAirportDirection('city_to_airport')
+                      }
                     }}
                     required
                     placeholder="e.g. Hyderabad Airport (HYD)"
@@ -1565,7 +1596,13 @@ function TransferPage() {
                     onChange={(e) => {
                       const val = e.target.value
                       setToPlace(val)
-                      if (/airport/i.test(`${fromPlace} ${val}`)) setIsAirportTransfer(true)
+                      const fromAir = /airport/i.test(fromPlace)
+                      const toAir = /airport/i.test(val)
+                      if (fromAir || toAir) {
+                        setIsAirportTransfer(true)
+                        if (fromAir && !toAir) setAirportDirection('airport_to_city')
+                        else if (toAir && !fromAir) setAirportDirection('city_to_airport')
+                      }
                     }}
                     required
                     placeholder="e.g. Vijayawada, Andhra Pradesh"
@@ -1820,8 +1857,15 @@ function TransferPage() {
                   <div><span>Return Date</span><strong>{returnDate ? new Date(`${returnDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not selected'}</strong></div>
                 )}
                 <div><span>Cab Type</span><strong>{vehicleType}</strong></div>
+                {isAirportTransfer && (
+                  <div><span>Direction</span><strong>{isAirportToCity ? 'Airport → City (+₹450)' : 'City → Airport'}</strong></div>
+                )}
                 <div><span>Fare</span><strong>{effectiveFareLabel}</strong></div>
                 <div><span>Travellers</span><strong>{passengers} {passengers === 1 ? 'person' : 'people'}</strong></div>
+                <div><span>GPS Pin</span><strong style={{ color: pickupPinUrl ? '#0f6b43' : '#64748b' }}>{pickupPinUrl ? 'Attached ✓' : 'Not pinned'}</strong></div>
+                {pickupLandmark.trim() && (
+                  <div><span>Landmark</span><strong>{pickupLandmark.trim()}</strong></div>
+                )}
               </div>
               <div className="cab-summary-perks">
                 <span><Check size={14} /> Verified &amp; licensed driver</span>
@@ -2006,19 +2050,37 @@ function AdminDashboard({ bookings, packages, transfers, onUpdateStatus, isSuper
         </section>
         <section className="admin-panel departures-panel">
           <div className="panel-heading">
-            <div><h2>Recent Cab Bookings</h2><p>Travellers needing pickup &amp; drop</p></div>
-            <Link to="/admin/transfers">Manage <ArrowRight size={14} /></Link>
-          </div>
-          {transfers.slice(0, 5).map((t) => (
-            <div className="departure-row" key={t.ref}>
-              <div>
-                <strong>{t.fromPlace} → {t.toPlace}</strong>
-                <span>{t.name} · +91 {t.mobile} · {t.passengers} seats · {t.tripType}</span>
-              </div>
-              <a className="action-btn" href={`tel:+91${t.mobile}`} title={`Call ${t.name}`}><Phone size={13} /></a>
-              <span className={`status-pill status-${t.status.toLowerCase()}`}>{t.status}</span>
+            <div>
+              <h2>{isSuperAdmin ? 'Recent Cab Bookings' : 'My Assigned Rides'}</h2>
+              <p>{isSuperAdmin ? 'Travellers needing pickup, driver dispatch & drop' : 'Your upcoming pickups with GPS pin & customer phone'}</p>
             </div>
-          ))}
+            <Link to="/admin/transfers">{isSuperAdmin ? 'Manage' : 'View all'} <ArrowRight size={14} /></Link>
+          </div>
+          {transfers.length === 0 && (
+            <div style={{ padding: '18px 20px', color: '#64748b', fontSize: '0.88rem' }}>
+              {isSuperAdmin ? 'No cab bookings yet.' : 'No rides assigned to you yet.'}
+            </div>
+          )}
+          {transfers.slice(0, 5).map((t) => {
+            const parsed = parseTransferNotes(t.notes)
+            return (
+              <div className="departure-row" key={t.ref}>
+                <div>
+                  <strong>{t.fromPlace} → {t.toPlace}</strong>
+                  <span>
+                    {t.name} · +91 {t.mobile} · {t.passengers} seats · {t.vehicleType}
+                    {parsed.pickupTime ? ` · ${parsed.pickupTime}` : ''}
+                    {isSuperAdmin && t.assignedAgentName ? ` · Driver: ${t.assignedAgentName}` : ''}
+                  </span>
+                </div>
+                {parsed.gpsUrl && (
+                  <a className="action-btn" href={parsed.gpsUrl} target="_blank" rel="noreferrer" title="Open GPS pin in Google Maps"><MapPin size={13} /></a>
+                )}
+                <a className="action-btn" href={`tel:+91${t.mobile}`} title={`Call ${t.name}`}><Phone size={13} /></a>
+                <span className={`status-pill status-${t.status.toLowerCase()}`}>{t.status}</span>
+              </div>
+            )
+          })}
         </section>
       </div>
     </>
