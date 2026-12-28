@@ -1189,12 +1189,23 @@ const CAB_FLEET = [
   { id: 'Tempo Traveller', label: 'Tempo Traveller', seats: '7–14 seats', rate: 'Contact Admin', note: 'Group & family travel' },
 ]
 
+const AIRPORT_PICKUP_EXTRA = 450
+
 const AIRPORT_SLABS = [
-  { id: 'up_to_15', label: 'Up to 15 km', price: '₹1,000 Fixed' },
-  { id: '15_to_30', label: '15 – 30 km', price: '₹1,500 Fixed' },
-  { id: '30_to_50', label: '30 – 50 km', price: '₹2,000 Fixed' },
-  { id: '50_plus', label: '50+ km', price: 'Per-km by vehicle' },
+  { id: 'up_to_15', label: 'Up to 15 km', basePrice: 1000, price: '₹1,000 Fixed' },
+  { id: '15_to_30', label: '15 – 30 km', basePrice: 1500, price: '₹1,500 Fixed' },
+  { id: '30_to_50', label: '30 – 50 km', basePrice: 2000, price: '₹2,000 Fixed' },
+  { id: '50_plus', label: '50+ km', basePrice: null, price: 'Per-km by vehicle' },
 ]
+
+function formatAirportSlabPrice(slab, isAirportToCity) {
+  if (!slab) return 'On call'
+  if (slab.basePrice === null) {
+    return isAirportToCity ? `Per-km + ₹${AIRPORT_PICKUP_EXTRA}` : 'Per-km by vehicle'
+  }
+  const total = slab.basePrice + (isAirportToCity ? AIRPORT_PICKUP_EXTRA : 0)
+  return `₹${total.toLocaleString('en-IN')} Fixed`
+}
 
 function TransferPage() {
   const [searchParams] = useSearchParams()
@@ -1218,13 +1229,23 @@ function TransferPage() {
     /airport/i.test(`${searchParams.get('from') || ''} ${searchParams.get('to') || ''}`)
   )
   const [airportSlab, setAirportSlab] = useState('up_to_15')
+  const [airportDirection, setAirportDirection] = useState(() =>
+    /airport/i.test(searchParams.get('from') || '') && !/airport/i.test(searchParams.get('to') || '')
+      ? 'airport_to_city'
+      : 'city_to_airport'
+  )
+  const isAirportToCity = isAirportTransfer && airportDirection === 'airport_to_city'
   const selectedCab = CAB_FLEET.find((c) => c.id === vehicleType)
   const selectedSlab = AIRPORT_SLABS.find((s) => s.id === airportSlab)
   const effectiveFareLabel =
     vehicleType === 'Tempo Traveller'
       ? 'Contact Admin'
-      : isAirportTransfer && airportSlab !== '50_plus'
-        ? `${selectedSlab?.price} (${selectedSlab?.label})`
+      : isAirportTransfer
+        ? airportSlab !== '50_plus'
+          ? `${formatAirportSlabPrice(selectedSlab, isAirportToCity)} (${isAirportToCity ? 'Airport → City' : 'City → Airport'} · ${selectedSlab?.label})`
+          : isAirportToCity
+            ? `${selectedCab?.rate || 'On call'} + ₹${AIRPORT_PICKUP_EXTRA} (Airport → City)`
+            : selectedCab?.rate || 'On call'
         : selectedCab?.rate || 'On call'
   const [passengers, setPassengers] = useState(2)
   const [submitting, setSubmitting] = useState(false)
@@ -1421,24 +1442,28 @@ function TransferPage() {
               <div className="cab-tariff-col">
                 <div className="cab-tariff-col-title">
                   <span>City ↔ Airport</span>
-                  <small>Fixed fare</small>
+                  <small>Drop · Pickup</small>
                 </div>
                 <div className="cab-tariff-table">
                   {AIRPORT_SLABS.map((slab) => (
                     <div key={slab.id} className="cab-tariff-row">
                       <div className="cab-tariff-vehicle">
                         <strong>{slab.label}</strong>
-                        <small>{slab.id === '50_plus' ? 'Charged by vehicle rate' : 'One-way pickup or drop'}</small>
+                        <small>
+                          {slab.basePrice === null
+                            ? `Airport → City: +₹${AIRPORT_PICKUP_EXTRA} extra`
+                            : `Airport → City: ₹${(slab.basePrice + AIRPORT_PICKUP_EXTRA).toLocaleString('en-IN')} (+₹${AIRPORT_PICKUP_EXTRA})`}
+                        </small>
                       </div>
                       <span className="cab-tariff-price">
-                        {slab.price.replace(' Fixed', '')}
+                        {slab.basePrice === null ? 'Per-km' : `₹${slab.basePrice.toLocaleString('en-IN')}`}
                       </span>
                     </div>
                   ))}
                 </div>
                 <div className="cab-tariff-info">
                   <ShieldCheck size={14} />
-                  <span>Fixed airport slabs apply to Sedan, SUV &amp; Innova Crysta. Tempo Traveller is on request (Contact Admin).</span>
+                  <span>Airport → City pickups include an extra ₹{AIRPORT_PICKUP_EXTRA}. Fixed slabs apply to Sedan, SUV &amp; Innova Crysta. Tempo Traveller is on request.</span>
                 </div>
               </div>
             </div>
@@ -1677,9 +1702,27 @@ function TransferPage() {
 
               {isAirportTransfer && (
                 <div style={{ background: '#f4f8ff', border: '1px solid #d7e5fb', borderRadius: 12, padding: 12, marginBottom: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                    <strong style={{ fontSize: '0.86rem', color: '#0f2d5c' }}>City ↔ Airport Distance Slab</strong>
-                    <small style={{ fontSize: '0.78rem', color: '#475569' }}>Fixed fare up to 50 km · 50+ km uses vehicle per-km rate</small>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                    <div>
+                      <strong style={{ fontSize: '0.86rem', color: '#0f2d5c', display: 'block' }}>City ↔ Airport Distance Slab</strong>
+                      <small style={{ fontSize: '0.76rem', color: '#475569' }}>Airport → City pickup includes ₹{AIRPORT_PICKUP_EXTRA} extra</small>
+                    </div>
+                    <div className="trip-type-toggle" role="radiogroup" aria-label="Airport trip direction">
+                      <button
+                        type="button"
+                        className={airportDirection === 'city_to_airport' ? 'active' : ''}
+                        onClick={() => setAirportDirection('city_to_airport')}
+                      >
+                        City → Airport
+                      </button>
+                      <button
+                        type="button"
+                        className={airportDirection === 'airport_to_city' ? 'active' : ''}
+                        onClick={() => setAirportDirection('airport_to_city')}
+                      >
+                        Airport → City (+₹{AIRPORT_PICKUP_EXTRA})
+                      </button>
+                    </div>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8 }}>
                     {AIRPORT_SLABS.map((slab) => (
@@ -1697,7 +1740,7 @@ function TransferPage() {
                         }}
                       >
                         <div style={{ fontWeight: 700, fontSize: '0.82rem', color: '#0f172a' }}>{slab.label}</div>
-                        <div style={{ fontWeight: 600, fontSize: '0.78rem', color: '#0f56b3' }}>{slab.price}</div>
+                        <div style={{ fontWeight: 600, fontSize: '0.78rem', color: '#0f56b3' }}>{formatAirportSlabPrice(slab, isAirportToCity)}</div>
                       </button>
                     ))}
                   </div>
@@ -1709,8 +1752,12 @@ function TransferPage() {
                   const displayRate =
                     cab.id === 'Tempo Traveller'
                       ? 'Contact Admin'
-                      : isAirportTransfer && airportSlab !== '50_plus'
-                        ? selectedSlab?.price
+                      : isAirportTransfer
+                        ? airportSlab !== '50_plus'
+                          ? formatAirportSlabPrice(selectedSlab, isAirportToCity)
+                          : isAirportToCity
+                            ? `${cab.rate} + ₹${AIRPORT_PICKUP_EXTRA}`
+                            : cab.rate
                         : cab.rate
                   return (
                     <button
