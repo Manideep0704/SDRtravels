@@ -1201,13 +1201,49 @@ function haversineRoadKm(lat1, lon1, lat2, lon2) {
   return Math.max(1, straightKm * 1.25)
 }
 
+const KNOWN_PLACE_COORDS = [
+  { match: /\b(hyd|hyderabad airport|rgia|shamshabad)\b/i, lat: 17.2403, lon: 78.4294 },
+  { match: /\b(vga|vijayawada airport|gannavaram)\b/i, lat: 16.5304, lon: 80.7968 },
+  { match: /\b(del|delhi airport|igi airport)\b/i, lat: 28.5562, lon: 77.1 },
+  { match: /\b(blr|bengaluru airport|bangalore airport|kempegowda)\b/i, lat: 13.1986, lon: 77.7066 },
+  { match: /\b(bom|mumbai airport|chhatrapati shivaji)\b/i, lat: 19.0896, lon: 72.8656 },
+  { match: /\b(maa|chennai airport)\b/i, lat: 12.9941, lon: 80.1709 },
+  { match: /\b(ccu|kolkata airport)\b/i, lat: 22.6547, lon: 88.4467 },
+  { match: /\b(cok|kochi airport|cochin airport)\b/i, lat: 10.152, lon: 76.4019 },
+  { match: /\b(goi|goa airport|dabolim)\b/i, lat: 15.3808, lon: 73.8314 },
+  { match: /\b(vizag|visakhapatnam)\s*airport\b/i, lat: 17.7212, lon: 83.2245 },
+]
+
 async function geocodeIndiaPlace(query) {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(query)}`
-  const resp = await fetch(url, { headers: { Accept: 'application/json' } })
-  if (!resp.ok) throw new Error('Geocoding failed')
-  const rows = await resp.json()
-  if (!Array.isArray(rows) || rows.length === 0) return null
-  return { lat: Number(rows[0].lat), lon: Number(rows[0].lon) }
+  const cleaned = String(query || '').trim()
+  if (!cleaned) return null
+  for (const item of KNOWN_PLACE_COORDS) {
+    if (item.match.test(cleaned)) {
+      return { lat: item.lat, lon: item.lon }
+    }
+  }
+  const noParens = cleaned.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim()
+  const parts = noParens.split(',').map((s) => s.trim()).filter(Boolean)
+  const candidates = Array.from(
+    new Set(
+      [
+        noParens,
+        parts.length > 2 ? parts.slice(1).join(', ') : '',
+        parts.length > 3 ? parts.slice(-3).join(', ') : '',
+        parts.length > 2 ? parts.slice(-2).join(', ') : '',
+      ].filter((q) => q.length >= 3)
+    )
+  )
+  for (const q of candidates) {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(q)}`
+    const resp = await fetch(url, { headers: { Accept: 'application/json' } })
+    if (!resp.ok) continue
+    const rows = await resp.json()
+    if (Array.isArray(rows) && rows.length > 0) {
+      return { lat: Number(rows[0].lat), lon: Number(rows[0].lon) }
+    }
+  }
+  return null
 }
 
 function formatDurationMin(minutes) {
@@ -1934,16 +1970,44 @@ function TransferPage() {
 
               <div className="cab-fleet-grid">
                 {CAB_FLEET.map((cab) => {
-                  const displayRate =
-                    cab.id === 'Tempo Traveller'
-                      ? 'Contact Admin'
-                      : isAirportTransfer
-                        ? airportSlab !== '50_plus'
-                          ? formatAirportSlabPrice(selectedSlab, isAirportToCity)
-                          : isAirportToCity
-                            ? `${cab.rate} + ₹${AIRPORT_PICKUP_EXTRA}`
-                            : cab.rate
-                        : cab.rate
+                  const isRoundTrip = tripType === 'Two Way'
+                  const legs = isRoundTrip ? 2 : 1
+                  let displayRate = cab.rate
+                  let subRate = ''
+                  if (cab.ratePerKm === null) {
+                    displayRate = 'Contact Admin'
+                  } else if (routeInfo) {
+                    const oneWayKm = routeInfo.distanceKm
+                    const billableKm = Math.round(oneWayKm * legs * 10) / 10
+                    if (isAirportTransfer) {
+                      const slab =
+                        oneWayKm <= 15
+                          ? AIRPORT_SLABS[0]
+                          : oneWayKm <= 30
+                            ? AIRPORT_SLABS[1]
+                            : oneWayKm <= 50
+                              ? AIRPORT_SLABS[2]
+                              : AIRPORT_SLABS[3]
+                      const extra = isAirportToCity ? AIRPORT_PICKUP_EXTRA : 0
+                      const total =
+                        slab.basePrice !== null
+                          ? slab.basePrice * legs + extra
+                          : Math.round(billableKm * cab.ratePerKm + extra)
+                      displayRate = `₹${total.toLocaleString('en-IN')}`
+                      subRate = `${billableKm} km`
+                    } else {
+                      const total = Math.round(billableKm * cab.ratePerKm)
+                      displayRate = `₹${total.toLocaleString('en-IN')}`
+                      subRate = cab.rate
+                    }
+                  } else if (isAirportTransfer) {
+                    displayRate =
+                      airportSlab !== '50_plus'
+                        ? formatAirportSlabPrice(selectedSlab, isAirportToCity)
+                        : isAirportToCity
+                          ? `${cab.rate} + ₹${AIRPORT_PICKUP_EXTRA}`
+                          : cab.rate
+                  }
                   return (
                     <button
                       type="button"
@@ -1954,9 +2018,11 @@ function TransferPage() {
                       <div className="cab-fleet-top">
                         <Car size={18} />
                         <strong>{cab.label}</strong>
-                        <em style={{ marginLeft: 'auto', fontStyle: 'normal', fontWeight: 700, fontSize: '0.8rem', color: '#0f56b3', background: '#e0edff', padding: '2px 8px', borderRadius: 999 }}>{displayRate}</em>
+                        <em style={{ marginLeft: 'auto', fontStyle: 'normal', fontWeight: 700, fontSize: '0.8rem', color: '#0f56b3', background: '#e0edff', padding: '2px 8px', borderRadius: 999 }}>
+                          {displayRate}
+                        </em>
                       </div>
-                      <span>{cab.seats}</span>
+                      <span>{cab.seats}{subRate ? ` · ${subRate}` : ''}</span>
                       <small>{cab.note}</small>
                     </button>
                   )
@@ -2687,7 +2753,16 @@ function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSupe
                     </td>
                     <td>
                       {t.passengers} pax · <strong>{t.vehicleType}</strong>
-                      {parsed.fare && <small style={{ display: 'block', color: '#0f4ea3', fontWeight: 600 }}>{parsed.fare}</small>}
+                      {parsed.distance && (
+                        <small style={{ display: 'block', color: '#475569' }}>{parsed.distance}</small>
+                      )}
+                      {parsed.fare ? (
+                        <small style={{ display: 'block', color: '#0f4ea3', fontWeight: 700 }}>{parsed.fare}</small>
+                      ) : (
+                        <small style={{ display: 'block', color: '#0f4ea3', fontWeight: 600 }}>
+                          {CAB_FLEET.find((c) => c.id === t.vehicleType)?.rate || 'Rate on call'}
+                        </small>
+                      )}
                     </td>
                     {isSuperAdmin && (
                       <td>
