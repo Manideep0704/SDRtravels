@@ -1183,11 +1183,40 @@ function ContactPage() {
 }
 
 const CAB_FLEET = [
-  { id: 'Sedan', label: 'Sedan', seats: 'Up to 4 seats', rate: '₹14 / km', note: 'Dzire, Etios or similar' },
-  { id: 'SUV', label: 'SUV', seats: 'Up to 6 seats', rate: '₹18 / km', note: 'Ertiga, Scorpio or similar' },
-  { id: 'Innova Crysta', label: 'Innova Crysta', seats: '6–7 seats', rate: '₹25 / km', note: 'Premium AC MPV' },
-  { id: 'Tempo Traveller', label: 'Tempo Traveller', seats: '7–14 seats', rate: 'Contact Admin', note: 'Group & family travel' },
+  { id: 'Sedan', label: 'Sedan', seats: 'Up to 4 seats', ratePerKm: 14, rate: '₹14 / km', note: 'Dzire, Etios or similar' },
+  { id: 'SUV', label: 'SUV', seats: 'Up to 6 seats', ratePerKm: 18, rate: '₹18 / km', note: 'Ertiga, Scorpio or similar' },
+  { id: 'Innova Crysta', label: 'Innova Crysta', seats: '6–7 seats', ratePerKm: 25, rate: '₹25 / km', note: 'Premium AC MPV' },
+  { id: 'Tempo Traveller', label: 'Tempo Traveller', seats: '7–14 seats', ratePerKm: null, rate: 'Contact Admin', note: 'Group & family travel' },
 ]
+
+function haversineRoadKm(lat1, lon1, lat2, lon2) {
+  const toRad = (deg) => (deg * Math.PI) / 180
+  const R = 6371
+  const dLat = toRad(lat2 - lat1)
+  const dLon = toRad(lon2 - lon1)
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2)
+  const straightKm = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+  return Math.max(1, straightKm * 1.25)
+}
+
+async function geocodeIndiaPlace(query) {
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(query)}`
+  const resp = await fetch(url, { headers: { Accept: 'application/json' } })
+  if (!resp.ok) throw new Error('Geocoding failed')
+  const rows = await resp.json()
+  if (!Array.isArray(rows) || rows.length === 0) return null
+  return { lat: Number(rows[0].lat), lon: Number(rows[0].lon) }
+}
+
+function formatDurationMin(minutes) {
+  if (!minutes || minutes < 1) return ''
+  const hrs = Math.floor(minutes / 60)
+  const mins = Math.round(minutes % 60)
+  if (hrs === 0) return `${mins} min`
+  return mins > 0 ? `${hrs} hr ${mins} min` : `${hrs} hr`
+}
 
 const AIRPORT_PICKUP_EXTRA = 450
 
@@ -1257,6 +1286,120 @@ function TransferPage() {
   const [pickupCoords, setPickupCoords] = useState(null)
   const [showMapPicker, setShowMapPicker] = useState(false)
   const [pickupLandmark, setPickupLandmark] = useState('')
+  const [routeInfo, setRouteInfo] = useState(null) // { distanceKm, durationMin, approx }
+  const [calcLoading, setCalcLoading] = useState(false)
+  const [calcError, setCalcError] = useState('')
+
+  const calculateRouteDistance = async (silent = false) => {
+    const fromTxt = fromPlace.trim()
+    const toTxt = toPlace.trim()
+    if ((!pickupCoords && fromTxt.length < 3) || toTxt.length < 3) {
+      if (!silent) setCalcError('Enter both pickup and drop locations to calculate distance.')
+      return
+    }
+    setCalcLoading(true)
+    setCalcError('')
+    try {
+      const start = pickupCoords || (await geocodeIndiaPlace(fromTxt))
+      const end = await geocodeIndiaPlace(toTxt)
+      if (!start || !end) {
+        setRouteInfo(null)
+        if (!silent) setCalcError('Could not locate route. Add a city name (e.g. Hyderabad, Vijayawada).')
+        return
+      }
+      let distanceKm = null
+      let durationMin = null
+      let approx = false
+      try {
+        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${start.lon},${start.lat};${end.lon},${end.lat}?overview=false`
+        const resp = await fetch(osrmUrl)
+        if (!resp.ok) throw new Error('OSRM failed')
+        const data = await resp.json()
+        const route = data?.routes?.[0]
+        if (!route) throw new Error('No route')
+        distanceKm = route.distance / 1000
+        durationMin = route.duration / 60
+      } catch {
+        distanceKm = haversineRoadKm(start.lat, start.lon, end.lat, end.lon)
+        durationMin = (distanceKm / 45) * 60
+        approx = true
+      }
+
+      const roundedKm = Math.max(1, Math.round(distanceKm * 10) / 10)
+      setRouteInfo({ distanceKm: roundedKm, durationMin, approx })
+
+      if (isAirportTransfer || /airport/i.test(`${fromTxt} ${toTxt}`)) {
+        if (roundedKm <= 15) setAirportSlab('up_to_15')
+        else if (roundedKm <= 30) setAirportSlab('15_to_30')
+        else if (roundedKm <= 50) setAirportSlab('30_to_50')
+        else setAirportSlab('50_plus')
+      }
+    } catch {
+      if (!silent) setCalcError('Unable to calculate distance right now.')
+    } finally {
+      setCalcLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    const fromReady = Boolean(pickupCoords) || fromPlace.trim().length >= 4
+    const toReady = toPlace.trim().length >= 4
+    if (!fromReady || !toReady) {
+      setRouteInfo(null)
+      setCalcError('')
+      return
+    }
+    const timer = setTimeout(() => {
+      calculateRouteDistance(true)
+    }, 850)
+    return () => clearTimeout(timer)
+  }, [fromPlace, toPlace, pickupCoords?.lat, pickupCoords?.lon])
+
+  const computedEstimate = (() => {
+    if (!selectedCab || selectedCab.ratePerKm === null) {
+      return { amount: null, label: 'Contact Admin', breakdown: 'Custom quote for Tempo Traveller' }
+    }
+    const isRoundTrip = tripType === 'Two Way'
+    const legs = isRoundTrip ? 2 : 1
+    if (!routeInfo) {
+      return {
+        amount: null,
+        label: effectiveFareLabel,
+        breakdown: 'Enter pickup & drop to calculate total fare',
+      }
+    }
+    const oneWayKm = routeInfo.distanceKm
+    const billableKm = Math.round(oneWayKm * legs * 10) / 10
+
+    if (isAirportTransfer) {
+      const slab =
+        oneWayKm <= 15
+          ? AIRPORT_SLABS[0]
+          : oneWayKm <= 30
+            ? AIRPORT_SLABS[1]
+            : oneWayKm <= 50
+              ? AIRPORT_SLABS[2]
+              : AIRPORT_SLABS[3]
+      const extra = isAirportToCity ? AIRPORT_PICKUP_EXTRA : 0
+      if (slab.basePrice !== null) {
+        const total = slab.basePrice * legs + extra
+        const parts = [`${slab.label} slab ₹${slab.basePrice.toLocaleString('en-IN')}${isRoundTrip ? ' × 2' : ''}`]
+        if (extra > 0) parts.push(`Airport pickup +₹${extra}`)
+        return { amount: total, label: `₹${total.toLocaleString('en-IN')}`, breakdown: parts.join(' + ') }
+      }
+      const total = Math.round(billableKm * selectedCab.ratePerKm + extra)
+      const parts = [`${billableKm} km × ₹${selectedCab.ratePerKm}/km${isRoundTrip ? ' (Round Trip)' : ''}`]
+      if (extra > 0) parts.push(`Airport pickup +₹${extra}`)
+      return { amount: total, label: `₹${total.toLocaleString('en-IN')}`, breakdown: parts.join(' + ') }
+    }
+
+    const total = Math.round(billableKm * selectedCab.ratePerKm)
+    return {
+      amount: total,
+      label: `₹${total.toLocaleString('en-IN')}`,
+      breakdown: `${billableKm} km × ₹${selectedCab.ratePerKm}/km${isRoundTrip ? ' (Round Trip)' : ''}`,
+    }
+  })()
 
   useEffect(() => {
     if (!showPriceModal) return
@@ -1357,13 +1500,18 @@ function TransferPage() {
     }
     setSubmitting(true)
     const userNotes = String(data.get('notes') || '').trim()
-    const fareNote = isAirportTransfer
-      ? `Airport Transfer (${selectedSlab?.label}): ${effectiveFareLabel}`
-      : `Rate: ${effectiveFareLabel}`
+    const fareNote = computedEstimate.amount !== null
+      ? `Est. Fare: ${computedEstimate.label} (${computedEstimate.breakdown})`
+      : isAirportTransfer
+        ? `Airport Transfer (${selectedSlab?.label}): ${effectiveFareLabel}`
+        : `Rate: ${effectiveFareLabel}`
+    const distanceNote = routeInfo
+      ? `Distance: ${tripType === 'Two Way' ? `${routeInfo.distanceKm * 2} km (RT)` : `${routeInfo.distanceKm} km`}${routeInfo.approx ? ' approx' : ''}`
+      : ''
     const timeNote = pickupTime ? `Pickup Time: ${formatPickupTime(pickupTime)}` : ''
     const landmarkNote = pickupLandmark.trim() ? `Landmark: ${pickupLandmark.trim()}` : ''
     const pinNote = pickupPinUrl ? `Pickup GPS: ${pickupPinUrl}` : ''
-    const combinedNotes = [timeNote, fareNote, landmarkNote, pinNote, userNotes].filter(Boolean).join(' | ').slice(0, 500)
+    const combinedNotes = [timeNote, distanceNote, fareNote, landmarkNote, pinNote, userNotes].filter(Boolean).join(' | ').slice(0, 500)
     try {
       const res = await api.createTransfer({
         name: String(data.get('name') || '').trim(),
@@ -1860,12 +2008,43 @@ function TransferPage() {
                 {isAirportTransfer && (
                   <div><span>Direction</span><strong>{isAirportToCity ? 'Airport → City (+₹450)' : 'City → Airport'}</strong></div>
                 )}
-                <div><span>Fare</span><strong>{effectiveFareLabel}</strong></div>
+                <div>
+                  <span>Distance</span>
+                  <strong>
+                    {calcLoading
+                      ? 'Calculating…'
+                      : routeInfo
+                        ? `${tripType === 'Two Way' ? (routeInfo.distanceKm * 2).toFixed(1) : routeInfo.distanceKm} km${routeInfo.approx ? ' (approx)' : ''}`
+                        : '—'}
+                  </strong>
+                </div>
+                {routeInfo && routeInfo.durationMin > 0 && (
+                  <div><span>Est. Drive Time</span><strong>{formatDurationMin(routeInfo.durationMin * (tripType === 'Two Way' ? 2 : 1))}</strong></div>
+                )}
+                <div><span>Rate</span><strong>{effectiveFareLabel}</strong></div>
                 <div><span>Travellers</span><strong>{passengers} {passengers === 1 ? 'person' : 'people'}</strong></div>
                 <div><span>GPS Pin</span><strong style={{ color: pickupPinUrl ? '#0f6b43' : '#64748b' }}>{pickupPinUrl ? 'Attached ✓' : 'Not pinned'}</strong></div>
                 {pickupLandmark.trim() && (
                   <div><span>Landmark</span><strong>{pickupLandmark.trim()}</strong></div>
                 )}
+              </div>
+              <div className="cab-estimate-box">
+                <div className="cab-estimate-top">
+                  <span>ESTIMATED TOTAL FARE</span>
+                  <button
+                    type="button"
+                    className="cab-estimate-refresh"
+                    onClick={() => calculateRouteDistance(false)}
+                    disabled={calcLoading}
+                  >
+                    {calcLoading ? 'Calculating…' : 'Recalculate'}
+                  </button>
+                </div>
+                <strong className="cab-estimate-amount">
+                  {calcLoading ? 'Calculating…' : computedEstimate.label}
+                </strong>
+                <small className="cab-estimate-breakdown">{computedEstimate.breakdown}</small>
+                {calcError && <small className="cab-estimate-error">{calcError}</small>}
               </div>
               <div className="cab-summary-perks">
                 <span><Check size={14} /> Verified &amp; licensed driver</span>
@@ -2387,12 +2566,13 @@ function AdminPackages({ packages, onPackageCreated, onPackageUpdated, onPackage
 }
 
 function parseTransferNotes(notes = '') {
-  const result = { pickupTime: '', fare: '', landmark: '', gpsUrl: '', other: [] }
+  const result = { pickupTime: '', fare: '', distance: '', landmark: '', gpsUrl: '', other: [] }
   String(notes || '').split('|').map((s) => s.trim()).filter(Boolean).forEach((part) => {
     if (/^Pickup Time:/i.test(part)) result.pickupTime = part.replace(/^Pickup Time:\s*/i, '')
     else if (/^Pickup GPS:/i.test(part)) result.gpsUrl = part.replace(/^Pickup GPS:\s*/i, '')
     else if (/^Landmark:/i.test(part)) result.landmark = part.replace(/^Landmark:\s*/i, '')
-    else if (/^(Airport Transfer|Rate):/i.test(part)) result.fare = part
+    else if (/^Distance:/i.test(part)) result.distance = part.replace(/^Distance:\s*/i, '')
+    else if (/^(Est\. Fare|Airport Transfer|Rate):/i.test(part)) result.fare = part
     else result.other.push(part)
   })
   return result

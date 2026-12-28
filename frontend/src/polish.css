@@ -4020,6 +4020,69 @@ td {
   color: #0369a1;
 }
 
+/* Distance-Based Fare Estimate Box */
+.cab-estimate-box {
+  margin: 12px 0 6px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f2f7ff 0%, #e7f0ff 100%);
+  border: 1px solid #c5daf8;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cab-estimate-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cab-estimate-top span {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #0b3b82;
+}
+
+.cab-estimate-refresh {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0f4ea3;
+  cursor: pointer;
+}
+
+.cab-estimate-refresh:hover {
+  text-decoration: underline;
+}
+
+.cab-estimate-amount {
+  font-family: Manrope, sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #072452;
+  line-height: 1.15;
+}
+
+.cab-estimate-breakdown {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.cab-estimate-error {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+
 .offer-modal-item p {
   font-size: 13px;
   color: var(--text-muted);
