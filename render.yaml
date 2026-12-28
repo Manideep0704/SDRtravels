@@ -19,3 +19,15 @@ services:
         value: sdr2026
       - key: AUTH_SECRET
         generateValue: true
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        value: sdrtravels.info@gmail.com
+      - key: SMTP_FROM_NAME
+        value: SDR Tours and Travels
+      - key: PUBLIC_SITE_URL
+        value: https://sdrtravels.shop
+      - key: SMTP_PASSWORD
+        sync: false

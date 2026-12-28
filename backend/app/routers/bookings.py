@@ -3,9 +3,10 @@ import secrets
 import string
 from datetime import datetime, timezone
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from app.auth import require_admin
 from app.db import get_connection
+from app.email_service import send_tour_booking_received, send_tour_booking_status
 from app.schemas import BookingCreate, BookingOut, BookingStatusUpdate
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
@@ -40,7 +41,7 @@ def _row_to_booking(row) -> BookingOut:
 
 
 @router.post("", response_model=BookingOut, status_code=status.HTTP_201_CREATED)
-def create_booking(payload: BookingCreate):
+def create_booking(payload: BookingCreate, background_tasks: BackgroundTasks):
     mobile_digits = _normalize_mobile(payload.mobile)
     if len(mobile_digits) < 10:
         raise HTTPException(
@@ -80,7 +81,9 @@ def create_booking(payload: BookingCreate):
             ),
         )
         row = conn.execute("SELECT * FROM bookings WHERE ref = ?", (ref,)).fetchone()
-    return _row_to_booking(row)
+    out = _row_to_booking(row)
+    background_tasks.add_task(send_tour_booking_received, out)
+    return out
 
 
 @router.get("", response_model=list[BookingOut])
@@ -195,6 +198,7 @@ def get_booking(ref: str):
 def update_booking_status(
     ref: str,
     payload: BookingStatusUpdate,
+    background_tasks: BackgroundTasks,
     _admin: str = Depends(require_admin),
 ):
     with get_connection() as conn:
@@ -210,4 +214,6 @@ def update_booking_status(
         updated = conn.execute(
             "SELECT * FROM bookings WHERE ref = ?", (existing["ref"],)
         ).fetchone()
-    return _row_to_booking(updated)
+    out = _row_to_booking(updated)
+    background_tasks.add_task(send_tour_booking_status, out)
+    return out

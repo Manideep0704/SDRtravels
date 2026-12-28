@@ -3,9 +3,14 @@ import secrets
 import string
 from datetime import datetime, timezone
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from app.auth import require_admin, require_super_admin
 from app.db import get_connection
+from app.email_service import (
+    send_cab_booking_received,
+    send_cab_driver_assigned,
+    send_cab_status_updated,
+)
 from app.schemas import TransferAssignUpdate, TransferCreate, TransferOut, TransferStatusUpdate
 
 router = APIRouter(prefix="/transfers", tags=["transfers"])
@@ -47,7 +52,7 @@ def _row_to_transfer(row) -> TransferOut:
 
 
 @router.post("", response_model=TransferOut, status_code=status.HTTP_201_CREATED)
-def create_transfer(payload: TransferCreate):
+def create_transfer(payload: TransferCreate, background_tasks: BackgroundTasks):
     mobile_digits = _normalize_mobile(payload.mobile)
     if len(mobile_digits) < 10:
         raise HTTPException(
@@ -83,7 +88,9 @@ def create_transfer(payload: TransferCreate):
             ),
         )
         row = conn.execute("SELECT * FROM transfers WHERE ref = ?", (ref,)).fetchone()
-    return _row_to_transfer(row)
+    out = _row_to_transfer(row)
+    background_tasks.add_task(send_cab_booking_received, out)
+    return out
 
 
 @router.get("", response_model=list[TransferOut])
@@ -115,6 +122,7 @@ def list_transfers(
 def assign_transfer_driver(
     ref: str,
     payload: TransferAssignUpdate,
+    background_tasks: BackgroundTasks,
     _super: dict = Depends(require_super_admin),
 ):
     with get_connection() as conn:
@@ -171,13 +179,17 @@ def assign_transfer_driver(
         updated = conn.execute(
             "SELECT * FROM transfers WHERE ref = ?", (existing["ref"],)
         ).fetchone()
-    return _row_to_transfer(updated)
+    out = _row_to_transfer(updated)
+    if out.assignedAgentId is not None:
+        background_tasks.add_task(send_cab_driver_assigned, out)
+    return out
 
 
 @router.patch("/{ref}/status", response_model=TransferOut)
 def update_transfer_status(
     ref: str,
     payload: TransferStatusUpdate,
+    background_tasks: BackgroundTasks,
     admin: dict = Depends(require_admin),
 ):
     with get_connection() as conn:
@@ -202,4 +214,6 @@ def update_transfer_status(
         updated = conn.execute(
             "SELECT * FROM transfers WHERE ref = ?", (existing["ref"],)
         ).fetchone()
-    return _row_to_transfer(updated)
+    out = _row_to_transfer(updated)
+    background_tasks.add_task(send_cab_status_updated, out)
+    return out
