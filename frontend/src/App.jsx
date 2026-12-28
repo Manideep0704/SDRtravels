@@ -1235,12 +1235,31 @@ async function geocodeIndiaPlace(query) {
     )
   )
   for (const q of candidates) {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(q)}`
-    const resp = await fetch(url, { headers: { Accept: 'application/json' } })
-    if (!resp.ok) continue
-    const rows = await resp.json()
-    if (Array.isArray(rows) && rows.length > 0) {
-      return { lat: Number(rows[0].lat), lon: Number(rows[0].lon) }
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(q)}`
+      const resp = await fetch(url, { headers: { Accept: 'application/json' } })
+      if (resp.ok) {
+        const rows = await resp.json()
+        if (Array.isArray(rows) && rows.length > 0) {
+          return { lat: Number(rows[0].lat), lon: Number(rows[0].lon) }
+        }
+      }
+    } catch {
+      // fall through to backup geocoder
+    }
+    try {
+      const pUrl = `https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(`${q}, India`)}`
+      const pResp = await fetch(pUrl)
+      if (pResp.ok) {
+        const pData = await pResp.json()
+        const feat = pData?.features?.[0]
+        const coords = feat?.geometry?.coordinates
+        if (Array.isArray(coords) && coords.length >= 2) {
+          return { lat: Number(coords[1]), lon: Number(coords[0]) }
+        }
+      }
+    } catch {
+      // try next candidate
     }
   }
   return null
@@ -1398,10 +1417,20 @@ function TransferPage() {
     const isRoundTrip = tripType === 'Two Way'
     const legs = isRoundTrip ? 2 : 1
     if (!routeInfo) {
+      if (isAirportTransfer && airportSlab !== '50_plus' && selectedSlab?.basePrice !== null) {
+        const legsTotal = selectedSlab.basePrice * legs + (isAirportToCity ? AIRPORT_PICKUP_EXTRA : 0)
+        return {
+          amount: legsTotal,
+          label: `₹${legsTotal.toLocaleString('en-IN')}`,
+          breakdown: `${selectedSlab.label} slab · ${isAirportToCity ? `Airport → City (+₹${AIRPORT_PICKUP_EXTRA})` : 'City → Airport'}${isRoundTrip ? ' (Round Trip)' : ''}`,
+        }
+      }
       return {
         amount: null,
-        label: effectiveFareLabel,
-        breakdown: 'Enter pickup & drop to calculate total fare',
+        label: selectedCab.rate,
+        breakdown: isAirportToCity
+          ? `Airport → City (+₹${AIRPORT_PICKUP_EXTRA}) · enter route for exact km`
+          : 'Enter pickup & drop city to calculate exact distance',
       }
     }
     const oneWayKm = routeInfo.distanceKm
@@ -2087,7 +2116,16 @@ function TransferPage() {
                 {routeInfo && routeInfo.durationMin > 0 && (
                   <div><span>Est. Drive Time</span><strong>{formatDurationMin(routeInfo.durationMin * (tripType === 'Two Way' ? 2 : 1))}</strong></div>
                 )}
-                <div><span>Rate</span><strong>{effectiveFareLabel}</strong></div>
+                <div>
+                  <span>Rate</span>
+                  <strong>
+                    {vehicleType === 'Tempo Traveller'
+                      ? 'Contact Admin'
+                      : isAirportTransfer && airportSlab !== '50_plus'
+                        ? formatAirportSlabPrice(selectedSlab, isAirportToCity)
+                        : selectedCab?.rate || 'On call'}
+                  </strong>
+                </div>
                 <div><span>Travellers</span><strong>{passengers} {passengers === 1 ? 'person' : 'people'}</strong></div>
                 <div><span>GPS Pin</span><strong style={{ color: pickupPinUrl ? '#0f6b43' : '#64748b' }}>{pickupPinUrl ? 'Attached ✓' : 'Not pinned'}</strong></div>
                 {pickupLandmark.trim() && (
