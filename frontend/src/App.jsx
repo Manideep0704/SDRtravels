@@ -1707,37 +1707,94 @@ function TransferPage() {
       )}
 
       <section className="form-page container">
-        {created ? (
-          <div className="success-page">
-            <div className="success-check"><Check size={28} /></div>
-            <span className="section-label">Request Received</span>
-            <h1>Cab booking request sent</h1>
-            <p className="success-intro">Our travel desk has received your route from <strong>{created.fromPlace}</strong> to <strong>{created.toPlace}</strong> and will contact you shortly with cab availability and fare details.</p>
-            <div className="success-ref">
-              <span>{created.tripType === 'Two Way' ? 'ROUND TRIP' : 'ONE WAY'} BOOKING ID</span>
-              <strong>{created.ref}</strong>
-              <small>We will call or message you on +91 {created.mobile}.{created.returnDate ? ` Return: ${created.returnDate}.` : ''}</small>
+        {created ? (() => {
+          const parsedCreated = parseTransferNotes(created.notes)
+          return (
+            <div className="cab-success-card">
+              <div className="cab-success-badge"><Check size={26} /></div>
+              <span className="cab-success-kicker">Request Received</span>
+              <h1>Cab booking request sent</h1>
+              <p className="cab-success-intro">
+                Our travel desk will call or message you shortly with driver availability and final confirmation.
+              </p>
+
+              <div className="cab-success-ref">
+                <div>
+                  <small>{created.tripType === 'Two Way' ? 'ROUND TRIP' : 'ONE WAY'} BOOKING ID</small>
+                  <strong>{created.ref}</strong>
+                </div>
+                <button
+                  type="button"
+                  className="cab-success-copy"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(created.ref)
+                    showToast('Booking ID copied')
+                  }}
+                >
+                  Copy ID
+                </button>
+              </div>
+
+              <div className="cab-success-details">
+                <div className="cab-success-route">
+                  <small>PICKUP</small>
+                  <strong>{created.fromPlace}</strong>
+                  {parsedCreated.landmark && <span>Landmark: {parsedCreated.landmark}</span>}
+                </div>
+                <div className="cab-success-route">
+                  <small>DROP</small>
+                  <strong>{created.toPlace}</strong>
+                </div>
+                <div className="cab-success-grid">
+                  <div>
+                    <small>DATE &amp; TIME</small>
+                    <strong>
+                      {new Date(`${created.travelDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      {parsedCreated.pickupTime ? ` · ${parsedCreated.pickupTime}` : ''}
+                    </strong>
+                  </div>
+                  <div>
+                    <small>VEHICLE &amp; SEATS</small>
+                    <strong>{created.vehicleType} · {created.passengers} pax</strong>
+                  </div>
+                  <div>
+                    <small>MOBILE</small>
+                    <strong>+91 {created.mobile}</strong>
+                  </div>
+                  <div>
+                    <small>FARE / ESTIMATE</small>
+                    <strong>{parsedCreated.fare ? parsedCreated.fare.replace(/^(Est\. Fare|Rate|Airport Transfer):\s*/i, '') : 'On call'}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="cab-success-note">
+                <Mail size={14} />
+                <span>Confirmation copy is triggered to <strong>{created.email}</strong>. Need urgent help? Call <strong>+91 87124 14494</strong>.</span>
+              </div>
+
+              <div className="cab-success-actions">
+                <Link className="button button-dark" to={`/track?ref=${created.ref}`}>Track Booking <ArrowRight size={16} /></Link>
+                <button
+                  type="button"
+                  className="cab-success-secondary"
+                  onClick={() => {
+                    setCreated(null)
+                    setError('')
+                    setPickupTime('')
+                    setPickupLandmark('')
+                    setPickupPinUrl('')
+                    setPickupCoords(null)
+                    setRouteInfo(null)
+                    setShowMapPicker(false)
+                  }}
+                >
+                  Book Another Cab
+                </button>
+              </div>
             </div>
-            <div className="success-actions">
-              <Link className="button button-dark" to={`/track?ref=${created.ref}`}>Track Booking <ArrowRight size={16} /></Link>
-              <button
-                className="text-link"
-                style={{ background: 'none', border: 'none', borderBottom: '1px solid rgba(20,61,122,0.35)' }}
-                onClick={() => {
-                  setCreated(null)
-                  setError('')
-                  setPickupTime('')
-                  setPickupLandmark('')
-                  setPickupPinUrl('')
-                  setPickupCoords(null)
-                  setShowMapPicker(false)
-                }}
-              >
-                Book Another Cab
-              </button>
-            </div>
-          </div>
-        ) : (
+          )
+        })() : (
           <div className="cab-layout">
             <form className="cab-form-card" onSubmit={submit}>
               <div className="cab-card-head">

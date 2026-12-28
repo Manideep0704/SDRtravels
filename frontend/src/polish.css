@@ -4083,6 +4083,212 @@ td {
   color: #b91c1c;
 }
 
+/* Cab Booking Confirmation Card */
+.cab-success-card {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 32px 30px 28px;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #dbe5f2;
+  border-top: 4px solid #18a86b;
+  box-shadow: 0 18px 48px rgba(7, 25, 54, 0.08);
+  text-align: center;
+}
+
+.cab-success-badge {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: #e6f7ef;
+  color: #0f7a4c;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 6px #f1fbf6;
+}
+
+.cab-success-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0f7a4c;
+  background: #e6f7ef;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.cab-success-card h1 {
+  margin: 12px 0 8px;
+  font-family: Manrope, sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #072452;
+}
+
+.cab-success-intro {
+  margin: 0 auto 20px;
+  max-width: 460px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #475569;
+}
+
+.cab-success-ref {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f2f7ff 0%, #e7f0ff 100%);
+  border: 1px solid #c5daf8;
+  text-align: left;
+  margin-bottom: 16px;
+}
+
+.cab-success-ref small {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #0f4ea3;
+}
+
+.cab-success-ref strong {
+  display: block;
+  font-family: Manrope, monospace;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #072452;
+  margin-top: 2px;
+}
+
+.cab-success-copy {
+  flex-shrink: 0;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #93b4e3;
+  background: #ffffff;
+  color: #0f4ea3;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cab-success-copy:hover {
+  background: #0f4ea3;
+  color: #ffffff;
+}
+
+.cab-success-details {
+  text-align: left;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafd;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.cab-success-route small,
+.cab-success-grid small {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #64748b;
+}
+
+.cab-success-route strong {
+  display: block;
+  font-size: 13.5px;
+  color: #0f172a;
+  margin-top: 1px;
+}
+
+.cab-success-route span {
+  display: block;
+  font-size: 12px;
+  color: #475569;
+  margin-top: 2px;
+}
+
+.cab-success-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px 16px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.cab-success-grid strong {
+  display: block;
+  font-size: 13px;
+  color: #0f172a;
+  margin-top: 1px;
+}
+
+.cab-success-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #475569;
+  margin-bottom: 20px;
+}
+
+.cab-success-note svg {
+  flex-shrink: 0;
+  color: #0f4ea3;
+}
+
+.cab-success-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.cab-success-secondary {
+  height: 46px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f2d5c;
+  font-family: Manrope, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cab-success-secondary:hover {
+  border-color: #0f4ea3;
+  background: #f2f7ff;
+}
+
+@media (max-width: 600px) {
+  .cab-success-card {
+    padding: 24px 18px 20px;
+  }
+  .cab-success-grid,
+  .cab-success-actions {
+    grid-template-columns: 1fr;
+  }
+  .cab-success-ref {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 .offer-modal-item p {
   font-size: 13px;
   color: var(--text-muted);

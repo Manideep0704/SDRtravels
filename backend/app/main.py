@@ -48,7 +48,10 @@ async def add_security_headers(request: Request, call_next):
 
 @app.get("/api/v1/health")
 def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "emailConfigured": bool(os.getenv("SMTP_PASSWORD", "").strip()),
+    }
 
 
 app.include_router(auth.router, prefix="/api/v1")
