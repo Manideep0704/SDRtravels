@@ -1,9 +1,11 @@
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from app.auth import require_super_admin
 from app.db import UPLOAD_DIR, init_db
+from app.email_service import send_email_with_status
 from app.routers import agents, auth, bookings, inquiries, offers, packages, transfers
 
 
@@ -50,8 +52,24 @@ async def add_security_headers(request: Request, call_next):
 def health():
     return {
         "status": "ok",
-        "emailConfigured": bool(os.getenv("SMTP_PASSWORD", "").strip()),
+        "emailConfigured": bool(
+            os.getenv("BREVO_API_KEY", "").strip()
+            or os.getenv("RESEND_API_KEY", "").strip()
+            or os.getenv("SMTP_PASSWORD", "").strip()
+        ),
     }
+
+
+@app.post("/api/v1/email/test")
+def test_email(to: str = "", super_admin: dict = Depends(require_super_admin)):
+    recipient = to.strip() or super_admin["username"]
+    ok, detail = send_email_with_status(
+        recipient,
+        "SDR Travels — Test Email",
+        "This is a test email from SDR Tours and Travels.",
+        "<p>This is a <strong>test email</strong> from SDR Tours and Travels.</p>",
+    )
+    return {"sent": ok, "to": recipient, "detail": detail}
 
 
 app.include_router(auth.router, prefix="/api/v1")

@@ -1,7 +1,9 @@
 import html
+import json
 import logging
 import os
 import smtplib
+import urllib.request
 from email.message import EmailMessage
 from typing import Iterable, Optional
 
@@ -12,6 +14,9 @@ SMTP_PORT = int(os.getenv("SMTP_PORT", "465"))
 SMTP_USER = os.getenv("SMTP_USER", "sdrtravels.info@gmail.com")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "SDR Tours and Travels")
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
+RESEND_FROM = os.getenv("RESEND_FROM", f"{SMTP_FROM_NAME} <onboarding@resend.dev>")
 HELPDESK_PHONE = "+91 87124 14494"
 PUBLIC_SITE_URL = os.getenv("PUBLIC_SITE_URL", "https://sdrtravels.shop").rstrip("/")
 
@@ -75,6 +80,117 @@ def _render_html(
     """
 
 
+def send_email_with_status(
+    to_email: str,
+    subject: str,
+    plain_body: str,
+    html_body: str,
+    reply_to: Optional[str] = None,
+) -> tuple[bool, str]:
+    if not to_email:
+        return False, "Missing recipient email"
+
+    smtp_user = os.getenv("SMTP_USER", SMTP_USER).strip()
+    smtp_password = os.getenv("SMTP_PASSWORD", SMTP_PASSWORD).replace(" ", "").strip()
+    smtp_host = os.getenv("SMTP_HOST", SMTP_HOST).strip()
+    smtp_port = int(os.getenv("SMTP_PORT", str(SMTP_PORT)))
+    from_name = os.getenv("SMTP_FROM_NAME", SMTP_FROM_NAME).strip()
+    brevo_key = os.getenv("BREVO_API_KEY", BREVO_API_KEY).strip()
+    resend_key = os.getenv("RESEND_API_KEY", RESEND_API_KEY).strip()
+
+    # 1. Preferred HTTPS provider: Brevo (works on Render free tier, sends from sdrtravels.info@gmail.com)
+    if brevo_key:
+        try:
+            payload = {
+                "sender": {"name": from_name, "email": smtp_user},
+                "to": [{"email": to_email}],
+                "replyTo": {"email": reply_to or smtp_user},
+                "subject": subject,
+                "htmlContent": html_body,
+                "textContent": plain_body,
+            }
+            req = urllib.request.Request(
+                "https://api.brevo.com/v3/smtp/email",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "api-key": brevo_key,
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                logger.info("Brevo email sent: to=%s status=%s", to_email, resp.status)
+                return True, f"Sent via Brevo ({resp.status})"
+        except Exception as exc:
+            logger.exception("Brevo email failed: to=%s err=%s", to_email, exc)
+            return False, f"Brevo error: {exc}"
+
+    # 2. Optional HTTPS provider: Resend
+    if resend_key:
+        try:
+            payload = {
+                "from": os.getenv("RESEND_FROM", RESEND_FROM),
+                "to": [to_email],
+                "reply_to": reply_to or smtp_user,
+                "subject": subject,
+                "html": html_body,
+                "text": plain_body,
+            }
+            req = urllib.request.Request(
+                "https://api.resend.com/emails",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Authorization": f"Bearer {resend_key}",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                logger.info("Resend email sent: to=%s status=%s", to_email, resp.status)
+                return True, f"Sent via Resend ({resp.status})"
+        except Exception as exc:
+            logger.exception("Resend email failed: to=%s err=%s", to_email, exc)
+            return False, f"Resend error: {exc}"
+
+    # 3. Direct Gmail SMTP (tries configured port, then falls back 465 <-> 587)
+    if not smtp_password:
+        logger.warning(
+            "Email skipped (SMTP_PASSWORD not set): to=%s subject=%s", to_email, subject
+        )
+        return False, "SMTP_PASSWORD (or BREVO_API_KEY / RESEND_API_KEY) not set"
+
+    msg = EmailMessage()
+    msg["From"] = f"{from_name} <{smtp_user}>"
+    msg["To"] = to_email
+    msg["Subject"] = subject
+    msg["Reply-To"] = reply_to or smtp_user
+    msg.set_content(plain_body)
+    msg.add_alternative(html_body, subtype="html")
+
+    ports_to_try = [smtp_port] + ([587] if smtp_port == 465 else [465])
+    last_err = ""
+    for port in ports_to_try:
+        try:
+            if port == 465:
+                with smtplib.SMTP_SSL(smtp_host, port, timeout=12) as server:
+                    server.login(smtp_user, smtp_password)
+                    server.send_message(msg)
+            else:
+                with smtplib.SMTP(smtp_host, port, timeout=12) as server:
+                    server.starttls()
+                    server.login(smtp_user, smtp_password)
+                    server.send_message(msg)
+            logger.info("SMTP email sent: to=%s port=%s subject=%s", to_email, port, subject)
+            return True, f"Sent via SMTP port {port}"
+        except Exception as exc:
+            last_err = f"SMTP port {port} error: {exc}"
+            logger.warning("Email attempt failed: to=%s %s", to_email, last_err)
+
+    logger.error("All email attempts failed: to=%s %s", to_email, last_err)
+    return False, last_err
+
+
 def send_email(
     to_email: str,
     subject: str,
@@ -82,37 +198,8 @@ def send_email(
     html_body: str,
     reply_to: Optional[str] = None,
 ) -> bool:
-    if not to_email:
-        return False
-    if not SMTP_PASSWORD:
-        logger.warning(
-            "Email skipped (SMTP_PASSWORD not set): to=%s subject=%s", to_email, subject
-        )
-        return False
-
-    msg = EmailMessage()
-    msg["From"] = f"{SMTP_FROM_NAME} <{SMTP_USER}>"
-    msg["To"] = to_email
-    msg["Subject"] = subject
-    msg["Reply-To"] = reply_to or SMTP_USER
-    msg.set_content(plain_body)
-    msg.add_alternative(html_body, subtype="html")
-
-    try:
-        if SMTP_PORT == 465:
-            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=15) as server:
-                server.login(SMTP_USER, SMTP_PASSWORD)
-                server.send_message(msg)
-        else:
-            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
-                server.starttls()
-                server.login(SMTP_USER, SMTP_PASSWORD)
-                server.send_message(msg)
-        logger.info("Email sent: to=%s subject=%s", to_email, subject)
-        return True
-    except Exception as exc:
-        logger.exception("Email failed: to=%s subject=%s err=%s", to_email, subject, exc)
-        return False
+    ok, _ = send_email_with_status(to_email, subject, plain_body, html_body, reply_to)
+    return ok
 
 
 def send_tour_booking_received(booking) -> None:
