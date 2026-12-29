@@ -14,7 +14,6 @@ SMTP_PORT = int(os.getenv("SMTP_PORT", "465"))
 SMTP_USER = os.getenv("SMTP_USER", "sdrtravels.info@gmail.com")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "SDR Tours and Travels")
-BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
 RESEND_FROM = os.getenv("RESEND_FROM", f"{SMTP_FROM_NAME} <onboarding@resend.dev>")
 HELPDESK_PHONE = "+91 87124 14494"
@@ -95,38 +94,9 @@ def send_email_with_status(
     smtp_host = os.getenv("SMTP_HOST", SMTP_HOST).strip()
     smtp_port = int(os.getenv("SMTP_PORT", str(SMTP_PORT)))
     from_name = os.getenv("SMTP_FROM_NAME", SMTP_FROM_NAME).strip()
-    brevo_key = os.getenv("BREVO_API_KEY", BREVO_API_KEY).strip()
     resend_key = os.getenv("RESEND_API_KEY", RESEND_API_KEY).strip()
 
-    # 1. Preferred HTTPS provider: Brevo (works on Render free tier, sends from sdrtravels.info@gmail.com)
-    if brevo_key:
-        try:
-            payload = {
-                "sender": {"name": from_name, "email": smtp_user},
-                "to": [{"email": to_email}],
-                "replyTo": {"email": reply_to or smtp_user},
-                "subject": subject,
-                "htmlContent": html_body,
-                "textContent": plain_body,
-            }
-            req = urllib.request.Request(
-                "https://api.brevo.com/v3/smtp/email",
-                data=json.dumps(payload).encode("utf-8"),
-                headers={
-                    "api-key": brevo_key,
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                },
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                logger.info("Brevo email sent: to=%s status=%s", to_email, resp.status)
-                return True, f"Sent via Brevo ({resp.status})"
-        except Exception as exc:
-            logger.exception("Brevo email failed: to=%s err=%s", to_email, exc)
-            return False, f"Brevo error: {exc}"
-
-    # 2. Optional HTTPS provider: Resend
+    # Optional HTTPS provider: Resend
     if resend_key:
         try:
             payload = {
@@ -153,12 +123,12 @@ def send_email_with_status(
             logger.exception("Resend email failed: to=%s err=%s", to_email, exc)
             return False, f"Resend error: {exc}"
 
-    # 3. Direct Gmail SMTP (tries configured port, then falls back 465 <-> 587)
+    # Direct Gmail SMTP (tries configured port, then falls back 465 <-> 587)
     if not smtp_password:
         logger.warning(
             "Email skipped (SMTP_PASSWORD not set): to=%s subject=%s", to_email, subject
         )
-        return False, "SMTP_PASSWORD (or BREVO_API_KEY / RESEND_API_KEY) not set"
+        return False, "SMTP_PASSWORD (or RESEND_API_KEY) not set"
 
     msg = EmailMessage()
     msg["From"] = f"{from_name} <{smtp_user}>"
@@ -282,22 +252,22 @@ def send_cab_booking_received(transfer) -> None:
     ]
     plain = (
         f"Hi {transfer.name},\n\n"
-        f"We have received your cab booking request! Our travel desk will call you shortly to confirm your driver and fare.\n\n"
+        f"Your cab has been booked with SDR Tours and Travels! Our travel desk will call you shortly with your driver details and final confirmation.\n\n"
         + "\n".join(f"{k}: {v}" for k, v in rows if v)
         + f"\n\nTrack your booking: {track_url}\nHelpdesk: {HELPDESK_PHONE}\n"
     )
     body = _render_html(
-        heading="Cab Booking Request Received",
+        heading="Your Cab Has Been Booked!",
         greeting=f"Hi {transfer.name},",
-        intro="Thank you for booking a cab with SDR Tours and Travels. We have received your pickup and drop details and will contact you shortly.",
+        intro="Your cab has been booked with SDR Tours and Travels. We have received your pickup and drop details and our team will contact you shortly with driver details.",
         rows=rows,
-        note="Your final fare and driver details will be shared upon confirmation.",
+        note="Your final fare and assigned driver details will be shared upon confirmation.",
         cta_label="Track Your Ride",
         cta_url=track_url,
     )
     send_email(
         transfer.email,
-        f"Cab Request Received ({transfer.ref}) — SDR Tours and Travels",
+        f"Your Cab Has Been Booked ({transfer.ref}) — SDR Tours and Travels",
         plain,
         body,
     )
