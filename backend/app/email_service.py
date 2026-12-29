@@ -118,14 +118,14 @@ def send_email_with_status(
             )
             with urllib.request.urlopen(req, timeout=20) as resp:
                 raw = resp.read().decode("utf-8", errors="ignore")
-                logger.info("Webhook email sent: to=%s status=%s", to_email, resp.status)
+                logger.info("Webhook email response: to=%s status=%s body=%s", to_email, resp.status, raw[:300])
                 try:
                     parsed = json.loads(raw)
-                    if parsed.get("ok") is False:
-                        return False, f"Apps Script error: {parsed.get('error', raw[:200])}"
                 except Exception:
-                    pass
-                return True, f"Sent via Google Apps Script ({resp.status})"
+                    return False, f"Apps Script did not return JSON ({resp.status}): {raw[:200]}"
+                if parsed.get("ok") is True:
+                    return True, f"Sent via Google Apps Script ({resp.status})"
+                return False, f"Apps Script error: {parsed.get('error', raw[:200])}"
         except Exception as exc:
             logger.exception("Webhook email failed: to=%s err=%s", to_email, exc)
             return False, f"Google Apps Script error: {exc}"
