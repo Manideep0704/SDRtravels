@@ -4289,6 +4289,140 @@ td {
   }
 }
 
+/* Cab Booking Requests Table (prevent overlap & horizontal clipping) */
+.transfers-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.transfers-table th,
+.transfers-table td {
+  white-space: normal;
+  vertical-align: top;
+  padding: 14px 12px;
+}
+
+.transfers-traveller-cell {
+  min-width: 195px;
+}
+
+.transfers-inline-contact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+}
+
+.transfers-inline-contact a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f4ea3;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.transfers-inline-contact a:hover {
+  text-decoration: underline;
+}
+
+.transfers-route-cell {
+  min-width: 210px;
+  max-width: 270px;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.transfers-route-cell strong {
+  display: block;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.transfers-drop {
+  display: block;
+  color: #334155;
+  margin-top: 2px;
+}
+
+.transfers-meta {
+  display: block;
+  color: #64748b;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.transfers-date-cell {
+  min-width: 112px;
+  white-space: nowrap;
+}
+
+.transfers-date-cell strong {
+  display: block;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.transfers-time {
+  display: block;
+  font-weight: 700;
+  color: #0f4ea3;
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+
+.transfers-fare-cell {
+  min-width: 155px;
+  max-width: 190px;
+}
+
+.transfers-fare-cell strong {
+  display: block;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.transfers-fare-badge {
+  display: block;
+  color: #0f4ea3;
+  font-weight: 700;
+  font-size: 12px;
+  margin-top: 3px;
+  line-height: 1.35;
+}
+
+.transfers-driver-cell {
+  min-width: 150px;
+}
+
+.transfers-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 120px;
+}
+
+.transfers-actions .action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.transfers-actions .transfers-cancel-btn {
+  width: 30px;
+  padding: 0;
+}
+
 .offer-modal-item p {
   font-size: 13px;
   color: var(--text-muted);

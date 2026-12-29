@@ -2795,16 +2795,15 @@ function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSupe
           </div>
         </div>
         <div className="table-wrap">
-          <table>
+          <table className="transfers-table">
             <thead>
               <tr>
-                <th>TRAVELLER</th>
+                <th>TRAVELLER &amp; CONTACT</th>
                 <th>ROUTE &amp; PICKUP PIN</th>
                 <th>DATE &amp; TIME</th>
                 <th>CAB &amp; FARE</th>
-                {isSuperAdmin && <th>ASSIGNED DRIVER</th>}
+                {isSuperAdmin && <th>DRIVER</th>}
                 <th>STATUS</th>
-                <th>CONTACT</th>
                 <th>ACTIONS</th>
               </tr>
             </thead>
@@ -2813,20 +2812,24 @@ function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSupe
                 const parsed = parseTransferNotes(t.notes)
                 return (
                   <tr key={t.ref}>
-                    <td>
+                    <td className="transfers-traveller-cell">
                       <div className="traveller-cell">
                         <span className="request-avatar">{t.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span>
                         <div>
                           <strong>{t.name}</strong>
                           <small><span className="ref-badge">{t.ref}</span></small>
+                          <div className="transfers-inline-contact">
+                            <a href={`tel:+91${t.mobile}`} title={`Call ${t.mobile}`}><Phone size={12} /> {t.mobile}</a>
+                            <a href={`mailto:${t.email}`} title={`Email ${t.email}`}><Mail size={12} /></a>
+                          </div>
                         </div>
                       </div>
                     </td>
-                    <td style={{ maxWidth: 260 }}>
+                    <td className="transfers-route-cell">
                       <strong>{t.fromPlace}</strong>
-                      <small style={{ display: 'block' }}>→ {t.toPlace}</small>
+                      <small className="transfers-drop">→ {t.toPlace}</small>
                       {parsed.landmark && (
-                        <small style={{ display: 'block', color: '#475569' }}>Landmark: {parsed.landmark}</small>
+                        <small className="transfers-meta">Landmark: {parsed.landmark}</small>
                       )}
                       {parsed.gpsUrl && (
                         <a href={parsed.gpsUrl} target="_blank" rel="noreferrer" className="cab-driver-map-btn">
@@ -2834,33 +2837,31 @@ function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSupe
                         </a>
                       )}
                       {parsed.other.length > 0 && (
-                        <small style={{ display: 'block', color: '#64748b', marginTop: 2 }}>{parsed.other.join(' · ')}</small>
+                        <small className="transfers-meta">{parsed.other.join(' · ')}</small>
                       )}
                     </td>
-                    <td>
-                      {new Date(`${t.travelDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    <td className="transfers-date-cell">
+                      <strong>{new Date(`${t.travelDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</strong>
                       {parsed.pickupTime && (
-                        <small style={{ display: 'block', fontWeight: 700, color: '#0f4ea3' }}>{parsed.pickupTime}</small>
+                        <small className="transfers-time">{parsed.pickupTime}</small>
                       )}
-                      <small style={{ display: 'block' }}>
+                      <small className="transfers-meta">
                         {t.tripType}{t.returnDate ? ` · Return ${new Date(`${t.returnDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}
                       </small>
                     </td>
-                    <td>
-                      {t.passengers} pax · <strong>{t.vehicleType}</strong>
-                      {parsed.distance && (
-                        <small style={{ display: 'block', color: '#475569' }}>{parsed.distance}</small>
-                      )}
+                    <td className="transfers-fare-cell">
+                      <strong>{t.vehicleType}</strong>
+                      <small className="transfers-meta">{t.passengers} pax{parsed.distance ? ` · ${parsed.distance}` : ''}</small>
                       {parsed.fare ? (
-                        <small style={{ display: 'block', color: '#0f4ea3', fontWeight: 700 }}>{parsed.fare}</small>
+                        <small className="transfers-fare-badge">{parsed.fare}</small>
                       ) : (
-                        <small style={{ display: 'block', color: '#0f4ea3', fontWeight: 600 }}>
+                        <small className="transfers-fare-badge">
                           {CAB_FLEET.find((c) => c.id === t.vehicleType)?.rate || 'Rate on call'}
                         </small>
                       )}
                     </td>
                     {isSuperAdmin && (
-                      <td>
+                      <td className="transfers-driver-cell">
                         <div className="driver-assign-cell">
                           <select
                             className="driver-assign-select"
@@ -2885,26 +2886,20 @@ function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSupe
                     )}
                     <td><span className={`status-pill status-${t.status.toLowerCase()}`}>{t.status}</span></td>
                     <td>
-                      <span className="contact-links">
-                        <a href={`tel:+91${t.mobile}`} title={`Call ${t.mobile}`}><Phone size={13} /> {t.mobile}</a>
-                        <a href={`mailto:${t.email}`} title={`Email ${t.email}`}><Mail size={13} /></a>
-                      </span>
-                    </td>
-                    <td>
-                      <span className="table-actions">
+                      <div className="transfers-actions">
                         {isSuperAdmin && t.status === 'NEW' && (
                           <button className="action-btn" title="Mark contacted" onClick={() => onUpdateTransferStatus(t.ref, 'CONTACTED')}><Phone size={13} /> Contacted</button>
                         )}
                         {isSuperAdmin && (t.status === 'NEW' || t.status === 'CONTACTED') && (
                           <>
-                            <button className="action-btn action-confirm" title="Confirm transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CONFIRMED')}><Check size={14} /> Confirm</button>
-                            <button className="action-btn action-reject" title="Cancel transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CANCELLED')}><X size={14} /></button>
+                            <button className="action-btn action-confirm" title="Confirm transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CONFIRMED')}><Check size={13} /> Confirm</button>
+                            <button className="action-btn action-reject transfers-cancel-btn" title="Cancel transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CANCELLED')}><X size={13} /></button>
                           </>
                         )}
                         {t.status === 'CONFIRMED' && (
-                          <button className="action-btn action-confirm" title="Mark ride completed" onClick={() => onUpdateTransferStatus(t.ref, 'COMPLETED')}><Check size={14} /> Complete</button>
+                          <button className="action-btn action-confirm" title="Mark ride completed" onClick={() => onUpdateTransferStatus(t.ref, 'COMPLETED')}><Check size={13} /> Complete</button>
                         )}
-                      </span>
+                      </div>
                     </td>
                   </tr>
                 )
