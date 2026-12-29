@@ -1,5 +1,10 @@
 import os
+from pathlib import Path
+from dotenv import load_dotenv
 from contextlib import asynccontextmanager
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
+
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -53,7 +58,7 @@ def health():
     return {
         "status": "ok",
         "emailConfigured": bool(
-            os.getenv("BREVO_API_KEY", "").strip()
+            os.getenv("EMAIL_WEBHOOK_URL", "").strip()
             or os.getenv("RESEND_API_KEY", "").strip()
             or os.getenv("SMTP_PASSWORD", "").strip()
         ),

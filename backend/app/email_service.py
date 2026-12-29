@@ -94,9 +94,43 @@ def send_email_with_status(
     smtp_host = os.getenv("SMTP_HOST", SMTP_HOST).strip()
     smtp_port = int(os.getenv("SMTP_PORT", str(SMTP_PORT)))
     from_name = os.getenv("SMTP_FROM_NAME", SMTP_FROM_NAME).strip()
+    webhook_url = os.getenv("EMAIL_WEBHOOK_URL", "").strip()
+    webhook_secret = os.getenv("EMAIL_WEBHOOK_SECRET", "").strip()
     resend_key = os.getenv("RESEND_API_KEY", RESEND_API_KEY).strip()
 
-    # Optional HTTPS provider: Resend
+    # 1. Google Apps Script Web App (free HTTPS relay sending from sdrtravels.info@gmail.com)
+    if webhook_url:
+        try:
+            payload = {
+                "secret": webhook_secret,
+                "to": to_email,
+                "subject": subject,
+                "body": plain_body,
+                "htmlBody": html_body,
+                "name": from_name,
+                "replyTo": reply_to or smtp_user,
+            }
+            req = urllib.request.Request(
+                webhook_url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Accept": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                raw = resp.read().decode("utf-8", errors="ignore")
+                logger.info("Webhook email sent: to=%s status=%s", to_email, resp.status)
+                try:
+                    parsed = json.loads(raw)
+                    if parsed.get("ok") is False:
+                        return False, f"Apps Script error: {parsed.get('error', raw[:200])}"
+                except Exception:
+                    pass
+                return True, f"Sent via Google Apps Script ({resp.status})"
+        except Exception as exc:
+            logger.exception("Webhook email failed: to=%s err=%s", to_email, exc)
+            return False, f"Google Apps Script error: {exc}"
+
+    # 2. Optional HTTPS provider: Resend
     if resend_key:
         try:
             payload = {
