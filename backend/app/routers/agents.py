@@ -4,7 +4,7 @@ import secrets
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from app.auth import ADMIN_USERNAME, hash_password, require_super_admin
-from app.db import UPLOAD_DIR, get_connection
+from app.db import get_connection, save_uploaded_file
 from app.schemas import AgentCreate, AgentOut, AgentUpdate, ImageUploadIn, ImageUploadOut
 
 router = APIRouter(prefix="/agents", tags=["agents"])
@@ -64,7 +64,7 @@ def upload_agent_document(
     if ext not in ALLOWED_DOC_EXTS:
         raise HTTPException(status_code=400, detail="Only JPG, PNG, WEBP, GIF, or PDF files are allowed")
     fname = f"agent_{secrets.token_hex(8)}{ext}"
-    (UPLOAD_DIR / fname).write_bytes(decoded)
+    save_uploaded_file(fname, decoded)
     base = str(request.base_url).rstrip("/")
     return ImageUploadOut(url=f"{base}/uploads/{fname}")
 

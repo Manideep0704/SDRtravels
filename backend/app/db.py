@@ -1,11 +1,21 @@
+import base64
 import json
+import mimetypes
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 DATABASE_PATH = os.getenv("DATABASE_PATH", "roamly.db")
+RAW_DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+if RAW_DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql://" + RAW_DATABASE_URL[len("postgres://"):]
+else:
+    DATABASE_URL = RAW_DATABASE_URL
+USING_POSTGRES = DATABASE_URL.startswith("postgresql://")
+
 UPLOAD_DIR = Path(
     os.getenv("UPLOAD_DIR", str(Path(__file__).resolve().parent.parent / "uploads"))
 )
@@ -267,8 +277,104 @@ def _seed_bookings() -> list[dict]:
     ]
 
 
+class _PgRow:
+    def __init__(self, data: dict):
+        self._data = data
+        self._values = list(data.values())
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._values[key]
+        return self._data[key]
+
+    def keys(self):
+        return list(self._data.keys())
+
+
+class _PgCursor:
+    def __init__(self, raw_cursor, lastrowid=None):
+        self._cur = raw_cursor
+        self.lastrowid = lastrowid
+        self.rowcount = raw_cursor.rowcount
+
+    def fetchone(self):
+        row = self._cur.fetchone()
+        return _PgRow(row) if row is not None else None
+
+    def fetchall(self):
+        rows = self._cur.fetchall()
+        return [_PgRow(r) for r in rows]
+
+
+def _adapt_sqlite_sql(sql: str) -> str:
+    s = sql.strip()
+    if s.upper().startswith("PRAGMA TABLE_INFO("):
+        m = re.match(r"PRAGMA\s+table_info\(\s*(\w+)\s*\)", s, re.IGNORECASE)
+        if m:
+            tbl = m.group(1).lower()
+            return (
+                "SELECT ordinal_position AS cid, column_name AS name "
+                f"FROM information_schema.columns WHERE table_name = '{tbl}' "
+                "ORDER BY ordinal_position"
+            )
+    s = re.sub(r"\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b", "SERIAL PRIMARY KEY", s, flags=re.IGNORECASE)
+    if re.search(r"\bINSERT\s+OR\s+IGNORE\s+INTO\b", s, flags=re.IGNORECASE):
+        s = re.sub(r"\bINSERT\s+OR\s+IGNORE\s+INTO\b", "INSERT INTO", s, flags=re.IGNORECASE)
+        if "ON CONFLICT" not in s.upper():
+            s = s.rstrip(";") + " ON CONFLICT DO NOTHING"
+    s = s.replace("?", "%s")
+    return s
+
+
+class _PgConnection:
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+
+    def execute(self, sql: str, params=()):
+        adapted = _adapt_sqlite_sql(sql)
+        cur = self._conn.cursor()
+        is_insert_serial = (
+            re.match(r"^\s*INSERT\s+INTO\s+(agents|offers|destinations|contact_messages|newsletter_subscribers)\b", adapted, re.IGNORECASE)
+            and "RETURNING" not in adapted.upper()
+            and "ON CONFLICT" not in adapted.upper()
+        )
+        if is_insert_serial:
+            adapted = adapted.rstrip(";") + " RETURNING id"
+            cur.execute(adapted, params)
+            row = cur.fetchone()
+            last_id = row["id"] if row else None
+            return _PgCursor(cur, lastrowid=last_id)
+        cur.execute(adapted, params)
+        return _PgCursor(cur)
+
+    def executescript(self, script: str):
+        for stmt in script.split(";"):
+            cleaned = stmt.strip()
+            if cleaned:
+                self.execute(cleaned)
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
+
 @contextmanager
 def get_connection():
+    if USING_POSTGRES:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        raw = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+        conn = _PgConnection(raw)
+        try:
+            yield conn
+            conn.commit()
+        finally:
+            conn.close()
+        return
+
     db_parent = Path(DATABASE_PATH).parent
     if str(db_parent) not in ("", "."):
         db_parent.mkdir(parents=True, exist_ok=True)
@@ -279,6 +385,48 @@ def get_connection():
         conn.commit()
     finally:
         conn.close()
+
+
+def save_uploaded_file(filename: str, content: bytes, content_type: str | None = None) -> None:
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    (UPLOAD_DIR / filename).write_bytes(content)
+    ctype = content_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    encoded = base64.b64encode(content).decode("ascii")
+    created_at = datetime.now(timezone.utc).isoformat()
+    with get_connection() as conn:
+        if USING_POSTGRES:
+            conn.execute(
+                """
+                INSERT INTO uploaded_files (filename, content_type, data_b64, created_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT (filename) DO UPDATE
+                SET content_type = EXCLUDED.content_type, data_b64 = EXCLUDED.data_b64
+                """,
+                (filename, ctype, encoded, created_at),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO uploaded_files (filename, content_type, data_b64, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (filename, ctype, encoded, created_at),
+            )
+
+
+def get_uploaded_file(filename: str) -> tuple[bytes, str] | None:
+    disk_path = UPLOAD_DIR / filename
+    if disk_path.is_file():
+        ctype = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        return disk_path.read_bytes(), ctype
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT content_type, data_b64 FROM uploaded_files WHERE filename = ?",
+            (filename,),
+        ).fetchone()
+    if not row:
+        return None
+    return base64.b64decode(row["data_b64"]), row["content_type"]
 
 
 def init_db() -> None:
@@ -393,6 +541,13 @@ def init_db() -> None:
                 fitness_doc_url TEXT,
                 permit_doc_url TEXT,
                 permit_details TEXT,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS uploaded_files (
+                filename TEXT PRIMARY KEY,
+                content_type TEXT NOT NULL,
+                data_b64 TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
             """

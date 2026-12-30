@@ -7,10 +7,8 @@ from pathlib import Path
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from app.auth import require_super_admin
-from app.db import UPLOAD_DIR, get_connection
+from app.db import get_connection, save_uploaded_file
 from app.schemas import DestinationOut, ImageUploadIn, ImageUploadOut, PackageCreate, PackageOut, PackageUpdate
-
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 router = APIRouter(tags=["packages"])
 
@@ -177,7 +175,7 @@ def upload_package_image(
     if ext not in {".jpg", ".jpeg", ".png", ".webp", ".gif"}:
         ext = ".jpg"
     fname = f"{secrets.token_hex(8)}{ext}"
-    (UPLOAD_DIR / fname).write_bytes(decoded)
+    save_uploaded_file(fname, decoded)
     base = str(request.base_url).rstrip("/")
     return ImageUploadOut(url=f"{base}/uploads/{fname}")
 

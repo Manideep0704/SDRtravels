@@ -5,11 +5,10 @@ from contextlib import asynccontextmanager
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from app.auth import require_super_admin
-from app.db import UPLOAD_DIR, init_db
+from app.db import UPLOAD_DIR, USING_POSTGRES, get_uploaded_file, init_db
 from app.email_service import send_email_with_status
 from app.routers import agents, auth, bookings, inquiries, offers, packages, transfers
 
@@ -57,6 +56,7 @@ async def add_security_headers(request: Request, call_next):
 def health():
     return {
         "status": "ok",
+        "dbBackend": "postgres" if USING_POSTGRES else "sqlite",
         "emailConfigured": bool(
             os.getenv("EMAIL_WEBHOOK_URL", "").strip()
             or os.getenv("RESEND_API_KEY", "").strip()
@@ -86,5 +86,14 @@ app.include_router(offers.router, prefix="/api/v1")
 app.include_router(inquiries.router, prefix="/api/v1")
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
-app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+
+
+@app.get("/uploads/{filename}")
+def serve_upload(filename: str):
+    if "/" in filename or "\\" in filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    found = get_uploaded_file(filename)
+    if not found:
+        raise HTTPException(status_code=404, detail="File not found")
+    data, content_type = found
+    return Response(content=data, media_type=content_type)
