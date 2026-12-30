@@ -7,6 +7,8 @@ services:
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/v1/health
     envVars:
+      - key: DATABASE_URL
+        sync: false
       - key: DATABASE_PATH
         value: /app/roamly.db
       - key: UPLOAD_DIR
