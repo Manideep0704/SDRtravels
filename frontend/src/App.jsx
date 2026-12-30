@@ -2739,14 +2739,33 @@ function parseTransferNotes(notes = '') {
   return result
 }
 
-function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSuperAdmin = false, onAssignTransfer }) {
+function AdminTransfers({
+  transfers,
+  onUpdateTransferStatus,
+  agents = [],
+  isSuperAdmin = false,
+  onAssignTransfer,
+  currentAgentId = null,
+  onAcceptTransfer,
+}) {
   const [filter, setFilter] = useState('ALL')
   const [query, setQuery] = useState('')
   const [assigningRef, setAssigningRef] = useState('')
+  const [acceptingRef, setAcceptingRef] = useState('')
   const needle = query.trim().toLowerCase()
   const activeAgents = agents.filter((a) => a.active)
   const visible = transfers.filter((t) => {
-    const statusOk = filter === 'ALL' || t.status === filter
+    const isAvailable = !t.assignedAgentId && (t.status === 'NEW' || t.status === 'CONTACTED')
+    const isMine = !isSuperAdmin && t.assignedAgentId !== null && t.assignedAgentId === currentAgentId
+    const statusOk = isSuperAdmin
+      ? filter === 'ALL' || t.status === filter
+      : filter === 'ALL'
+        ? true
+        : filter === 'AVAILABLE'
+          ? isAvailable
+          : filter === 'MINE'
+            ? isMine
+            : t.status === filter
     const searchOk = !needle || `${t.name} ${t.mobile} ${t.fromPlace} ${t.toPlace} ${t.ref} ${t.assignedAgentName || ''}`.toLowerCase().includes(needle)
     return statusOk && searchOk
   })
@@ -2761,16 +2780,26 @@ function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSupe
     }
   }
 
+  const handleAccept = async (ref) => {
+    if (!onAcceptTransfer) return
+    setAcceptingRef(ref)
+    try {
+      await onAcceptTransfer(ref)
+    } finally {
+      setAcceptingRef('')
+    }
+  }
+
   return (
     <>
       <div className="admin-page-heading">
         <div>
           <span className="section-label">{isSuperAdmin ? 'Cab Dispatch & Bookings' : 'Driver Portal'}</span>
-          <h1>{isSuperAdmin ? 'Cab Booking Requests' : 'My Assigned Rides'}</h1>
+          <h1>{isSuperAdmin ? 'Cab Booking Requests' : 'Available & Assigned Rides'}</h1>
           <p>
             {isSuperAdmin
               ? 'Review pickup GPS pins, assign drivers, and track trip status.'
-              : 'Your assigned pickups with exact GPS location, time, and customer contact.'}
+              : 'Accept available cab rides first-come-first-served. Rides taken by another agent are marked automatically.'}
           </p>
         </div>
       </div>
@@ -2779,10 +2808,10 @@ function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSupe
           <div className="admin-tabs">
             {(isSuperAdmin
               ? ['ALL', 'NEW', 'CONTACTED', 'CONFIRMED', 'COMPLETED', 'CANCELLED']
-              : ['ALL', 'CONFIRMED', 'COMPLETED']
+              : ['ALL', 'AVAILABLE', 'MINE', 'COMPLETED']
             ).map((v) => (
               <button className={filter === v ? 'selected' : ''} onClick={() => setFilter(v)} key={v}>
-                {v === 'ALL' ? 'All' : v[0] + v.slice(1).toLowerCase()}
+                {v === 'ALL' ? 'All' : v === 'MINE' ? 'My Rides' : v[0] + v.slice(1).toLowerCase()}
               </button>
             ))}
           </div>
@@ -2810,18 +2839,31 @@ function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSupe
             <tbody>
               {visible.map((t) => {
                 const parsed = parseTransferNotes(t.notes)
+                const isAvailable = !t.assignedAgentId && (t.status === 'NEW' || t.status === 'CONTACTED')
+                const isTakenByOther =
+                  !isSuperAdmin && t.assignedAgentId !== null && t.assignedAgentId !== currentAgentId
+                const isMine =
+                  !isSuperAdmin && t.assignedAgentId !== null && t.assignedAgentId === currentAgentId
                 return (
-                  <tr key={t.ref}>
+                  <tr key={t.ref} style={isTakenByOther ? { opacity: 0.72 } : undefined}>
                     <td className="transfers-traveller-cell">
                       <div className="traveller-cell">
                         <span className="request-avatar">{t.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</span>
                         <div>
                           <strong>{t.name}</strong>
                           <small><span className="ref-badge">{t.ref}</span></small>
-                          <div className="transfers-inline-contact">
-                            <a href={`tel:+91${t.mobile}`} title={`Call ${t.mobile}`}><Phone size={12} /> {t.mobile}</a>
-                            <a href={`mailto:${t.email}`} title={`Email ${t.email}`}><Mail size={12} /></a>
-                          </div>
+                          {!isTakenByOther && !isAvailable && (
+                            <div className="transfers-inline-contact">
+                              <a href={`tel:+91${t.mobile}`} title={`Call ${t.mobile}`}><Phone size={12} /> {t.mobile}</a>
+                              <a href={`mailto:${t.email}`} title={`Email ${t.email}`}><Mail size={12} /></a>
+                            </div>
+                          )}
+                          {isSuperAdmin && isAvailable && (
+                            <div className="transfers-inline-contact">
+                              <a href={`tel:+91${t.mobile}`} title={`Call ${t.mobile}`}><Phone size={12} /> {t.mobile}</a>
+                              <a href={`mailto:${t.email}`} title={`Email ${t.email}`}><Mail size={12} /></a>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -2831,7 +2873,7 @@ function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSupe
                       {parsed.landmark && (
                         <small className="transfers-meta">Landmark: {parsed.landmark}</small>
                       )}
-                      {parsed.gpsUrl && (
+                      {parsed.gpsUrl && !isTakenByOther && (
                         <a href={parsed.gpsUrl} target="_blank" rel="noreferrer" className="cab-driver-map-btn">
                           <MapPin size={12} /> {isSuperAdmin ? 'Open GPS Pin' : 'Navigate in Maps'} <ArrowUpRight size={12} />
                         </a>
@@ -2884,9 +2926,31 @@ function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSupe
                         </div>
                       </td>
                     )}
-                    <td><span className={`status-pill status-${t.status.toLowerCase()}`}>{t.status}</span></td>
+                    <td>
+                      {isTakenByOther ? (
+                        <span className="status-pill status-cancelled">TAKEN</span>
+                      ) : !isSuperAdmin && isAvailable ? (
+                        <span className="status-pill status-pending">AVAILABLE</span>
+                      ) : (
+                        <span className={`status-pill status-${t.status.toLowerCase()}`}>{t.status}</span>
+                      )}
+                    </td>
                     <td>
                       <div className="transfers-actions">
+                        {!isSuperAdmin && isAvailable && (
+                          <button
+                            className="action-btn action-confirm"
+                            disabled={acceptingRef === t.ref}
+                            onClick={() => handleAccept(t.ref)}
+                          >
+                            <Check size={13} /> {acceptingRef === t.ref ? 'Accepting…' : 'Accept Ride'}
+                          </button>
+                        )}
+                        {isTakenByOther && (
+                          <span style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>
+                            Accepted by an agent
+                          </span>
+                        )}
                         {isSuperAdmin && t.status === 'NEW' && (
                           <button className="action-btn" title="Mark contacted" onClick={() => onUpdateTransferStatus(t.ref, 'CONTACTED')}><Phone size={13} /> Contacted</button>
                         )}
@@ -2896,7 +2960,7 @@ function AdminTransfers({ transfers, onUpdateTransferStatus, agents = [], isSupe
                             <button className="action-btn action-reject transfers-cancel-btn" title="Cancel transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CANCELLED')}><X size={13} /></button>
                           </>
                         )}
-                        {t.status === 'CONFIRMED' && (
+                        {(isSuperAdmin || isMine) && t.status === 'CONFIRMED' && (
                           <button className="action-btn action-confirm" title="Mark ride completed" onClick={() => onUpdateTransferStatus(t.ref, 'COMPLETED')}><Check size={13} /> Complete</button>
                         )}
                       </div>
@@ -3363,7 +3427,7 @@ function AdminLogin({ onSuccess }) {
       const res = await api.login(username.trim(), password)
       authStorage.set(res.access_token)
       showToast(`Signed in as ${res.name || res.username}`)
-      onSuccess({ username: res.username, role: res.role, name: res.name })
+      onSuccess({ username: res.username, role: res.role, name: res.name, id: res.id ?? null })
     } catch (err) {
       setError(err.message || 'Invalid email or password.')
     } finally {
@@ -3438,6 +3502,15 @@ function AdminPage() {
     return () => window.removeEventListener('sdr-auth-expired', onExpired)
   }, [])
 
+  // Auto-refresh cab rides every 20s so available & accepted rides stay in sync
+  useEffect(() => {
+    if (!adminUser) return
+    const timer = setInterval(() => {
+      api.getTransfers().then(setTransfers).catch(() => {})
+    }, 20000)
+    return () => clearInterval(timer)
+  }, [adminUser])
+
   const handleLoginSuccess = (user) => {
     setAdminUser(user)
     loadAdminData(user)
@@ -3486,6 +3559,17 @@ function AdminPage() {
       showToast(updated.assignedAgentName ? `Assigned to ${updated.assignedAgentName}` : 'Driver unassigned')
     } catch (err) {
       showToast(err.message || 'Could not assign driver')
+    }
+  }
+
+  const acceptTransfer = async (ref) => {
+    try {
+      const updated = await api.acceptTransfer(ref)
+      setTransfers((rows) => rows.map((row) => (row.ref === ref ? updated : row)))
+      showToast(`Ride ${ref} accepted! Customer notified.`)
+    } catch (err) {
+      showToast(err.message || 'This ride has already been accepted by another agent.')
+      api.getTransfers().then(setTransfers).catch(() => {})
     }
   }
 
@@ -3567,6 +3651,8 @@ function AdminPage() {
               agents={agents}
               isSuperAdmin={adminUser?.role === 'super_admin'}
               onAssignTransfer={assignTransfer}
+              currentAgentId={adminUser?.id ?? null}
+              onAcceptTransfer={acceptTransfer}
             />
           }
         />

@@ -307,6 +307,42 @@ def send_cab_booking_received(transfer) -> None:
     )
 
 
+def send_new_cab_alert_to_agents(transfer, agent_emails: list[str]) -> None:
+    if not agent_emails:
+        return
+    accept_url = f"{PUBLIC_SITE_URL}/admin/transfers"
+    rows = [
+        ("Booking Reference", transfer.ref),
+        ("Pickup", transfer.fromPlace),
+        ("Drop", transfer.toPlace),
+        ("Trip Type", transfer.tripType),
+        ("Pickup Date", transfer.travelDate),
+        ("Vehicle", f"{transfer.vehicleType} ({transfer.passengers} pax)"),
+        ("Details / Estimate", transfer.notes or ""),
+    ]
+    plain = (
+        f"New cab booking available to accept!\n\n"
+        + "\n".join(f"{k}: {v}" for k, v in rows if v)
+        + f"\n\nAccept this ride first: {accept_url}\n"
+    )
+    body = _render_html(
+        heading="New Cab Ride Available!",
+        greeting="Hello Driver / Agent,",
+        intro="A customer just booked a new cab ride. The first available agent to accept will be assigned to this trip.",
+        rows=rows,
+        note="Open the Travel Desk to accept this ride before another agent takes it.",
+        cta_label="Open & Accept Ride",
+        cta_url=accept_url,
+    )
+    for addr in agent_emails:
+        send_email(
+            addr,
+            f"New Ride Available ({transfer.ref}) — Accept Now",
+            plain,
+            body,
+        )
+
+
 def send_cab_driver_assigned(transfer) -> None:
     track_url = f"{PUBLIC_SITE_URL}/track?ref={transfer.ref}"
     vehicle_line = " · ".join(

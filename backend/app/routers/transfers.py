@@ -10,6 +10,7 @@ from app.email_service import (
     send_cab_booking_received,
     send_cab_driver_assigned,
     send_cab_status_updated,
+    send_new_cab_alert_to_agents,
 )
 from app.schemas import TransferAssignUpdate, TransferCreate, TransferOut, TransferStatusUpdate
 
@@ -88,8 +89,12 @@ def create_transfer(payload: TransferCreate, background_tasks: BackgroundTasks):
             ),
         )
         row = conn.execute("SELECT * FROM transfers WHERE ref = ?", (ref,)).fetchone()
+        agent_rows = conn.execute("SELECT email FROM agents WHERE active = 1").fetchall()
     out = _row_to_transfer(row)
+    agent_emails = [r["email"] for r in agent_rows if r["email"]]
     background_tasks.add_task(send_cab_booking_received, out)
+    if agent_emails:
+        background_tasks.add_task(send_new_cab_alert_to_agents, out, agent_emails)
     return out
 
 
@@ -101,9 +106,12 @@ def list_transfers(
     clauses = []
     params: list = []
 
-    if admin.get("role") == "agent":
-        clauses.append("assigned_agent_id = ?")
-        params.append(admin.get("id"))
+    is_agent = admin.get("role") == "agent"
+    agent_id = admin.get("id")
+
+    if is_agent:
+        clauses.append("status != ?")
+        params.append("CANCELLED")
 
     if transfer_status and transfer_status != "ALL":
         clauses.append("status = ?")
@@ -115,7 +123,89 @@ def list_transfers(
             f"SELECT * FROM transfers {where_sql} ORDER BY created_at DESC",
             tuple(params),
         ).fetchall()
-    return [_row_to_transfer(r) for r in rows]
+
+    results = []
+    for r in rows:
+        item = _row_to_transfer(r)
+        if is_agent and item.assignedAgentId is not None and item.assignedAgentId != agent_id:
+            # Hide customer private contact details & GPS pin on rides accepted by another agent
+            item.mobile = "Hidden"
+            item.email = "hidden@sdrtravels.shop"
+            item.notes = " | ".join(
+                p for p in item.notes.split("|") if "Pickup GPS:" not in p
+            ).strip()
+        results.append(item)
+    return results
+
+
+@router.post("/{ref}/accept", response_model=TransferOut)
+def accept_transfer(
+    ref: str,
+    background_tasks: BackgroundTasks,
+    admin: dict = Depends(require_admin),
+):
+    if admin.get("role") != "agent":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only driver/agent accounts can accept rides.",
+        )
+    agent_id = admin.get("id")
+    with get_connection() as conn:
+        agent = conn.execute(
+            "SELECT id, name, vehicle_name, vehicle_number, active FROM agents WHERE id = ?",
+            (agent_id,),
+        ).fetchone()
+        if not agent or not agent["active"]:
+            raise HTTPException(status_code=403, detail="Agent account is disabled.")
+
+        existing = conn.execute(
+            "SELECT * FROM transfers WHERE UPPER(ref) = ?", (ref.strip().upper(),)
+        ).fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Ride not found.")
+
+        # Atomic first-come-first-served claim
+        cur = conn.execute(
+            """
+            UPDATE transfers
+            SET assigned_agent_id = ?,
+                assigned_agent_name = ?,
+                assigned_vehicle_name = ?,
+                assigned_vehicle_number = ?,
+                status = 'CONFIRMED'
+            WHERE ref = ?
+              AND assigned_agent_id IS NULL
+              AND status IN ('NEW', 'CONTACTED')
+            """,
+            (
+                agent["id"],
+                agent["name"],
+                agent["vehicle_name"] if "vehicle_name" in agent.keys() else None,
+                agent["vehicle_number"] if "vehicle_number" in agent.keys() else None,
+                existing["ref"],
+            ),
+        )
+        if cur.rowcount == 0:
+            latest = conn.execute(
+                "SELECT assigned_agent_id, status FROM transfers WHERE ref = ?",
+                (existing["ref"],),
+            ).fetchone()
+            if latest and latest["assigned_agent_id"] is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This ride has already been accepted by another agent.",
+                )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This ride is no longer available to accept.",
+            )
+
+        updated = conn.execute(
+            "SELECT * FROM transfers WHERE ref = ?", (existing["ref"],)
+        ).fetchone()
+    out = _row_to_transfer(updated)
+    background_tasks.add_task(send_cab_driver_assigned, out)
+    return out
 
 
 @router.patch("/{ref}/assign", response_model=TransferOut)

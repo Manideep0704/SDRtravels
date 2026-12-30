@@ -211,12 +211,14 @@ class LoginResponse(BaseModel):
     username: str
     role: str = "super_admin"
     name: str = "Super Admin"
+    id: Optional[int] = None
 
 
 class AdminUserOut(BaseModel):
     username: str
     role: str = "super_admin"
     name: str = "Super Admin"
+    id: Optional[int] = None
 
 
 class AgentCreate(BaseModel):

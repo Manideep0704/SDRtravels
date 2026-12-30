@@ -139,6 +139,10 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ agentId }),
     }),
+  acceptTransfer: (ref) =>
+    request(`/transfers/${encodeURIComponent(ref)}/accept`, {
+      method: 'POST',
+    }),
   getOffers: (activeOnly) =>
     request(`/offers${activeOnly !== undefined ? `?active=${activeOnly}` : ''}`),
   createOffer: (payload) =>

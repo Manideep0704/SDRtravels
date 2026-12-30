@@ -53,6 +53,7 @@ def login(payload: LoginRequest, request: Request):
             username=agent["email"],
             role="agent",
             name=agent["name"],
+            id=agent["id"],
         )
 
     _failed_attempts[client_ip].append(now)
@@ -68,4 +69,5 @@ def me(principal: dict = Depends(require_admin)):
         username=principal["username"],
         role=principal["role"],
         name=principal["name"],
+        id=principal.get("id"),
     )
