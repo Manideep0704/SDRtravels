@@ -514,6 +514,9 @@ def init_db() -> None:
                 assigned_vehicle_name TEXT,
                 assigned_vehicle_number TEXT,
                 pickup_otp TEXT,
+                rating INTEGER,
+                feedback TEXT,
+                rated_at TEXT,
                 created_at TEXT NOT NULL
             );
 
@@ -582,6 +585,9 @@ def init_db() -> None:
             ("assigned_vehicle_name", "TEXT"),
             ("assigned_vehicle_number", "TEXT"),
             ("pickup_otp", "TEXT"),
+            ("rating", "INTEGER"),
+            ("feedback", "TEXT"),
+            ("rated_at", "TEXT"),
         ):
             if col_name not in t_cols:
                 conn.execute(f"ALTER TABLE transfers ADD COLUMN {col_name} {col_type}")

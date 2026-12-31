@@ -148,6 +148,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ otp }),
     }),
+  getTransferPublic: (ref) =>
+    request(`/transfers/${encodeURIComponent(ref)}/public`),
+  rateTransfer: (ref, rating, feedback = '') =>
+    request(`/transfers/${encodeURIComponent(ref)}/rate`, {
+      method: 'POST',
+      body: JSON.stringify({ rating, feedback }),
+    }),
   getOffers: (activeOnly) =>
     request(`/offers${activeOnly !== undefined ? `?active=${activeOnly}` : ''}`),
   createOffer: (payload) =>

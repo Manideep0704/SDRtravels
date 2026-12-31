@@ -19,6 +19,8 @@ from app.schemas import (
     TransferCreate,
     TransferOtpVerify,
     TransferOut,
+    TransferPublicOut,
+    TransferRatingIn,
     TransferStatusUpdate,
 )
 
@@ -61,6 +63,9 @@ def _row_to_transfer(row) -> TransferOut:
         assignedVehicleName=row["assigned_vehicle_name"] if "assigned_vehicle_name" in keys else None,
         assignedVehicleNumber=row["assigned_vehicle_number"] if "assigned_vehicle_number" in keys else None,
         pickupOtp=row["pickup_otp"] if "pickup_otp" in keys else None,
+        rating=row["rating"] if "rating" in keys else None,
+        feedback=row["feedback"] if "feedback" in keys else None,
+        ratedAt=row["rated_at"] if "rated_at" in keys else None,
         createdAt=row["created_at"],
     )
 
@@ -228,6 +233,61 @@ def accept_transfer(
     # Hide OTP from the accepting driver's API response
     out.pickupOtp = None
     return out
+
+
+@router.get("/{ref}/public", response_model=TransferPublicOut)
+def get_transfer_public(ref: str):
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM transfers WHERE UPPER(ref) = ?", (ref.strip().upper(),)
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Ride not found.")
+    keys = row.keys()
+    return TransferPublicOut(
+        ref=row["ref"],
+        fromPlace=row["from_place"],
+        toPlace=row["to_place"],
+        vehicleType=row["vehicle_type"],
+        assignedAgentName=row["assigned_agent_name"] if "assigned_agent_name" in keys else None,
+        status=row["status"],
+        rating=row["rating"] if "rating" in keys else None,
+        feedback=row["feedback"] if "feedback" in keys else None,
+    )
+
+
+@router.post("/{ref}/rate", response_model=TransferPublicOut)
+def rate_transfer(ref: str, payload: TransferRatingIn):
+    rated_at = datetime.now(timezone.utc).isoformat()
+    with get_connection() as conn:
+        existing = conn.execute(
+            "SELECT * FROM transfers WHERE UPPER(ref) = ?", (ref.strip().upper(),)
+        ).fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Ride not found.")
+        if existing["status"] != "COMPLETED":
+            raise HTTPException(status_code=400, detail="Only completed rides can be rated.")
+        keys = existing.keys()
+        if "rating" in keys and existing["rating"] is not None:
+            raise HTTPException(status_code=409, detail="This ride has already been rated.")
+        conn.execute(
+            "UPDATE transfers SET rating = ?, feedback = ?, rated_at = ? WHERE ref = ?",
+            (payload.rating, payload.feedback.strip(), rated_at, existing["ref"]),
+        )
+        updated = conn.execute(
+            "SELECT * FROM transfers WHERE ref = ?", (existing["ref"],)
+        ).fetchone()
+    u_keys = updated.keys()
+    return TransferPublicOut(
+        ref=updated["ref"],
+        fromPlace=updated["from_place"],
+        toPlace=updated["to_place"],
+        vehicleType=updated["vehicle_type"],
+        assignedAgentName=updated["assigned_agent_name"] if "assigned_agent_name" in u_keys else None,
+        status=updated["status"],
+        rating=updated["rating"] if "rating" in u_keys else None,
+        feedback=updated["feedback"] if "feedback" in u_keys else None,
+    )
 
 
 @router.post("/{ref}/start", response_model=TransferOut)

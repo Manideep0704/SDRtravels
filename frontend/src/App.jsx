@@ -3271,6 +3271,14 @@ function AdminTransfers({
                           OTP: {t.pickupOtp}
                         </small>
                       )}
+                      {t.rating && (
+                        <small
+                          title={t.feedback || ''}
+                          style={{ display: 'block', marginTop: 4, fontSize: 11.5, fontWeight: 700, color: '#b45309' }}
+                        >
+                          {'★'.repeat(t.rating)}{'☆'.repeat(5 - t.rating)} ({t.rating}/5)
+                        </small>
+                      )}
                     </td>
                     <td>
                       <div className="transfers-actions">
@@ -4047,6 +4055,138 @@ function AdminPage() {
   )
 }
 
+function RateRidePage() {
+  const [searchParams] = useSearchParams()
+  const refParam = (searchParams.get('ref') || '').trim().toUpperCase()
+  const [ride, setRide] = useState(null)
+  const [loading, setLoading] = useState(Boolean(refParam))
+  const [rating, setRating] = useState(5)
+  const [feedback, setFeedback] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+
+  useEffect(() => {
+    if (!refParam) return
+    setLoading(true)
+    api.getTransferPublic(refParam)
+      .then((data) => {
+        setRide(data)
+        if (data.rating) {
+          setRating(data.rating)
+          setFeedback(data.feedback || '')
+          setSubmitted(true)
+        }
+      })
+      .catch((err) => setError(err.message || 'Ride not found.'))
+      .finally(() => setLoading(false))
+  }, [refParam])
+
+  const submit = async (e) => {
+    e.preventDefault()
+    if (!refParam) return
+    setError('')
+    setSubmitting(true)
+    try {
+      const updated = await api.rateTransfer(refParam, rating, feedback.trim())
+      setRide(updated)
+      setSubmitted(true)
+      showToast('Thank you for rating your ride!')
+    } catch (err) {
+      setError(err.message || 'Could not submit rating.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <PublicLayout>
+      <section className="cab-hero">
+        <div className="container">
+          <div className="breadcrumbs"><Link to="/">Home</Link><ChevronRight size={13} /><span>Rate Your Ride</span></div>
+          <span className="section-label">Driver Feedback</span>
+          <h1>Rate your journey</h1>
+          <p>Your rating helps us maintain safe, punctual, and comfortable rides across India.</p>
+        </div>
+      </section>
+      <section className="form-page container">
+        <div className="cab-success-card" style={{ textAlign: 'left' }}>
+          {!refParam ? (
+            <p className="form-error">Missing booking reference. Open the rating link from your completed ride email.</p>
+          ) : loading ? (
+            <p style={{ color: '#475569' }}>Loading ride details…</p>
+          ) : error && !ride ? (
+            <p className="form-error">{error}</p>
+          ) : ride && submitted ? (
+            <div style={{ textAlign: 'center' }}>
+              <div className="cab-success-badge"><Star size={24} fill="#0f7a4c" /></div>
+              <span className="cab-success-kicker">Feedback Saved</span>
+              <h1>Thank you for rating!</h1>
+              <p className="cab-success-intro">
+                You rated ride <strong>{ride.ref}</strong>{' '}
+                {ride.assignedAgentName ? <>with <strong>{ride.assignedAgentName}</strong> </> : ''}
+                <strong>{rating}/5 stars</strong>.
+              </p>
+              <Link className="button button-dark" to="/">Back to Home <ArrowRight size={15} /></Link>
+            </div>
+          ) : ride ? (
+            <form onSubmit={submit}>
+              <div className="cab-success-details" style={{ marginBottom: 16 }}>
+                <div className="cab-success-route">
+                  <small>BOOKING {ride.ref}</small>
+                  <strong>{ride.fromPlace} → {ride.toPlace}</strong>
+                  <span>{ride.vehicleType}{ride.assignedAgentName ? ` · Driver: ${ride.assignedAgentName}` : ''}</span>
+                </div>
+              </div>
+              <label style={{ display: 'block', marginBottom: 14 }}>
+                <strong style={{ display: 'block', fontSize: 13.5, marginBottom: 8 }}>How was your ride?</strong>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      type="button"
+                      key={star}
+                      aria-label={`Rate ${star} star${star === 1 ? '' : 's'}`}
+                      onClick={() => setRating(star)}
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: 10,
+                        border: star <= rating ? '1.5px solid #f59e0b' : '1px solid #cbd5e1',
+                        background: star <= rating ? '#fef3c7' : '#ffffff',
+                        color: star <= rating ? '#d97706' : '#94a3b8',
+                        display: 'grid',
+                        placeItems: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Star size={20} fill={star <= rating ? '#f59e0b' : 'none'} />
+                    </button>
+                  ))}
+                </div>
+              </label>
+              <label className="full-field" style={{ display: 'block', marginBottom: 14 }}>
+                <strong style={{ display: 'block', fontSize: 13.5, marginBottom: 6 }}>Comments (Optional)</strong>
+                <textarea
+                  rows="3"
+                  maxLength={500}
+                  value={feedback}
+                  onChange={(e) => setFeedback(e.target.value)}
+                  placeholder="Cleanliness, punctuality, driving comfort…"
+                  style={{ width: '100%', borderRadius: 10, border: '1px solid #cbd5e1', padding: 10, fontSize: 13.5 }}
+                />
+              </label>
+              {error && <p className="form-error">{error}</p>}
+              <button className="button button-dark" style={{ width: '100%' }} disabled={submitting}>
+                {submitting ? 'Submitting…' : `Submit ${rating}-Star Rating`} <ArrowRight size={15} />
+              </button>
+            </form>
+          ) : null}
+        </div>
+      </section>
+    </PublicLayout>
+  )
+}
+
 function OffersPage() {
   const [offers, setOffers] = useState([])
   const [loading, setLoading] = useState(true)
@@ -4199,6 +4339,7 @@ export default function App() {
         <Route path="/packages/:slug" element={<PackageDetailPage />} />
         <Route path="/transfer" element={<TransferPage />} />
         <Route path="/offers" element={<OffersPage />} />
+        <Route path="/rate" element={<RateRidePage />} />
         <Route path="/policies" element={<PoliciesPage />} />
         <Route path="/book/:slug" element={<BookingPage />} />
         <Route path="/booking-success/:ref" element={<SuccessPage />} />

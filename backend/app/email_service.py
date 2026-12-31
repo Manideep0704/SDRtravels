@@ -388,7 +388,9 @@ def send_cab_driver_assigned(transfer) -> None:
 
 
 def send_cab_status_updated(transfer) -> None:
-    track_url = f"{PUBLIC_SITE_URL}/track?ref={transfer.ref}"
+    is_completed = transfer.status == "COMPLETED"
+    action_url = f"{PUBLIC_SITE_URL}/rate?ref={transfer.ref}" if is_completed else f"{PUBLIC_SITE_URL}/track?ref={transfer.ref}"
+    action_label = "Rate Your Driver (★)" if is_completed else "View Ride Status"
     rows = [
         ("Booking Reference", transfer.ref),
         ("Route", f"{transfer.fromPlace} → {transfer.toPlace}"),
@@ -399,25 +401,26 @@ def send_cab_status_updated(transfer) -> None:
     status_msg = {
         "CONTACTED": "Our travel desk has attempted to reach you regarding your cab request. Please call us back if you missed our call.",
         "CONFIRMED": "Your cab booking is confirmed! We will share your driver details before pickup.",
-        "COMPLETED": "Thank you for travelling with SDR Tours and Travels! We hope you had a safe and comfortable journey.",
+        "ON_TRIP": "Your trip has started! Have a safe and comfortable journey with SDR Tours and Travels.",
+        "COMPLETED": "Thank you for travelling with SDR Tours and Travels! We'd love your quick feedback — tap below to rate your driver.",
         "CANCELLED": "Your cab booking has been cancelled. If this was a mistake or you'd like to rebook, please reach out to our helpdesk.",
     }.get(transfer.status, f"Your cab booking status has been updated to {transfer.status}.")
     plain = (
         f"Hi {transfer.name},\n\n{status_msg}\n\n"
         + "\n".join(f"{k}: {v}" for k, v in rows if v)
-        + f"\n\nTrack your booking: {track_url}\nHelpdesk: {HELPDESK_PHONE}\n"
+        + f"\n\n{action_label}: {action_url}\nHelpdesk: {HELPDESK_PHONE}\n"
     )
     body = _render_html(
-        heading=f"Cab Booking {transfer.status.title()}",
+        heading=f"Cab Booking {transfer.status.replace('_', ' ').title()}",
         greeting=f"Hi {transfer.name},",
         intro=status_msg,
         rows=rows,
-        cta_label="View Ride Status",
-        cta_url=track_url,
+        cta_label=action_label,
+        cta_url=action_url,
     )
     send_email(
         transfer.email,
-        f"Cab Booking {transfer.status.title()} ({transfer.ref}) — SDR Tours and Travels",
+        f"Cab Booking {transfer.status.replace('_', ' ').title()} ({transfer.ref}) — SDR Tours and Travels",
         plain,
         body,
     )

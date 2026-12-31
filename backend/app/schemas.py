@@ -153,6 +153,22 @@ class TransferOtpVerify(BaseModel):
     otp: str = Field(min_length=4, max_length=6)
 
 
+class TransferRatingIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    feedback: str = Field(default="", max_length=500)
+
+
+class TransferPublicOut(BaseModel):
+    ref: str
+    fromPlace: str
+    toPlace: str
+    vehicleType: str
+    assignedAgentName: Optional[str] = None
+    status: str
+    rating: Optional[int] = None
+    feedback: Optional[str] = None
+
+
 class TransferOut(BaseModel):
     ref: str
     name: str
@@ -172,6 +188,9 @@ class TransferOut(BaseModel):
     assignedVehicleName: Optional[str] = None
     assignedVehicleNumber: Optional[str] = None
     pickupOtp: Optional[str] = None
+    rating: Optional[int] = None
+    feedback: Optional[str] = None
+    ratedAt: Optional[str] = None
     createdAt: str
 
 
