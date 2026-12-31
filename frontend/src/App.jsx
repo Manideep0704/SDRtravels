@@ -1344,6 +1344,52 @@ function TransferPage() {
   const [routeInfo, setRouteInfo] = useState(null) // { distanceKm, durationMin, approx }
   const [calcLoading, setCalcLoading] = useState(false)
   const [calcError, setCalcError] = useState('')
+  const [activeOffers, setActiveOffers] = useState([])
+  const [promoInput, setPromoInput] = useState('')
+  const [appliedOffer, setAppliedOffer] = useState(null)
+  const [promoError, setPromoError] = useState('')
+
+  useEffect(() => {
+    api.getOffers(true)
+      .then((rows) => setActiveOffers(Array.isArray(rows) ? rows.filter((o) => o.code && o.code.trim()) : []))
+      .catch(() => setActiveOffers([]))
+  }, [])
+
+  const applyPromoCode = () => {
+    const code = promoInput.trim().toUpperCase()
+    setPromoError('')
+    if (!code) {
+      setPromoError('Enter a promo code first.')
+      return
+    }
+    const found = activeOffers.find((o) => o.code.trim().toUpperCase() === code)
+    if (!found) {
+      setAppliedOffer(null)
+      setPromoError('Invalid or expired promo code.')
+      return
+    }
+    if (found.targetPath && found.targetPath !== '/transfer') {
+      setAppliedOffer(null)
+      setPromoError(`Code ${code} is only valid for tour packages.`)
+      return
+    }
+    setAppliedOffer(found)
+    showToast(`Promo ${found.code} applied (${found.badge})`)
+  }
+
+  const calcPromoDiscount = (baseAmount, offer) => {
+    if (!baseAmount || !offer?.badge) return 0
+    const badge = String(offer.badge).replace(/,/g, '')
+    const pctMatch = badge.match(/(\d+(?:\.\d+)?)\s*%/)
+    if (pctMatch) {
+      return Math.min(baseAmount, Math.round((baseAmount * Number(pctMatch[1])) / 100))
+    }
+    const flatMatch = badge.match(/₹\s*(\d+(?:\.\d+)?)/)
+    if (flatMatch) {
+      return Math.min(baseAmount, Math.round(Number(flatMatch[1])))
+    }
+    return 0
+  }
 
   const calculateRouteDistance = async (silent = false) => {
     const fromTxt = fromPlace.trim()
@@ -1565,18 +1611,21 @@ function TransferPage() {
     }
     setSubmitting(true)
     const userNotes = String(data.get('notes') || '').trim()
-    const fareNote = computedEstimate.amount !== null
-      ? `Est. Fare: ${computedEstimate.label} (${computedEstimate.breakdown})`
+    const discountAmt = calcPromoDiscount(computedEstimate.amount, appliedOffer)
+    const finalAmt = computedEstimate.amount !== null ? Math.max(0, computedEstimate.amount - discountAmt) : null
+    const fareNote = finalAmt !== null
+      ? `Est. Fare: ₹${finalAmt.toLocaleString('en-IN')}${appliedOffer ? ` (after ${appliedOffer.code} -₹${discountAmt})` : ''} (${computedEstimate.breakdown})`
       : isAirportTransfer
         ? `Airport Transfer (${selectedSlab?.label}): ${effectiveFareLabel}`
         : `Rate: ${effectiveFareLabel}`
+    const promoNote = appliedOffer && finalAmt === null ? `Promo: ${appliedOffer.code} (${appliedOffer.badge})` : ''
     const distanceNote = routeInfo
       ? `Distance: ${tripType === 'Two Way' ? `${routeInfo.distanceKm * 2} km (RT)` : `${routeInfo.distanceKm} km`}${routeInfo.approx ? ' approx' : ''}`
       : ''
     const timeNote = pickupTime ? `Pickup Time: ${formatPickupTime(pickupTime)}` : ''
     const landmarkNote = pickupLandmark.trim() ? `Landmark: ${pickupLandmark.trim()}` : ''
     const pinNote = pickupPinUrl ? `Pickup GPS: ${pickupPinUrl}` : ''
-    const combinedNotes = [timeNote, distanceNote, fareNote, landmarkNote, pinNote, userNotes].filter(Boolean).join(' | ').slice(0, 500)
+    const combinedNotes = [timeNote, distanceNote, fareNote, promoNote, landmarkNote, pinNote, userNotes].filter(Boolean).join(' | ').slice(0, 500)
     try {
       const res = await api.createTransfer({
         name: String(data.get('name') || '').trim(),
@@ -1795,6 +1844,9 @@ function TransferPage() {
                   setPickupPinUrl('')
                   setPickupCoords(null)
                   setRouteInfo(null)
+                  setAppliedOffer(null)
+                  setPromoInput('')
+                  setPromoError('')
                   setShowMapPicker(false)
                 }}
               >
@@ -2209,11 +2261,85 @@ function TransferPage() {
                     {calcLoading ? 'Calculating…' : 'Recalculate'}
                   </button>
                 </div>
-                <strong className="cab-estimate-amount">
-                  {calcLoading ? 'Calculating…' : computedEstimate.label}
-                </strong>
-                <small className="cab-estimate-breakdown">{computedEstimate.breakdown}</small>
+                {(() => {
+                  const discount = calcPromoDiscount(computedEstimate.amount, appliedOffer)
+                  const hasDiscount = computedEstimate.amount !== null && discount > 0 && appliedOffer
+                  const finalAmount = hasDiscount ? Math.max(0, computedEstimate.amount - discount) : computedEstimate.amount
+                  return (
+                    <>
+                      <strong className="cab-estimate-amount">
+                        {calcLoading
+                          ? 'Calculating…'
+                          : hasDiscount
+                            ? `₹${finalAmount.toLocaleString('en-IN')}`
+                            : computedEstimate.label}
+                        {hasDiscount && (
+                          <span style={{ marginLeft: 8, fontSize: 14, fontWeight: 600, color: '#64748b', textDecoration: 'line-through' }}>
+                            {computedEstimate.label}
+                          </span>
+                        )}
+                      </strong>
+                      <small className="cab-estimate-breakdown">
+                        {computedEstimate.breakdown}
+                        {hasDiscount ? ` · Saved ₹${discount.toLocaleString('en-IN')} (${appliedOffer.code})` : ''}
+                      </small>
+                    </>
+                  )
+                })()}
                 {calcError && <small className="cab-estimate-error">{calcError}</small>}
+              </div>
+              <div style={{ margin: '10px 0 6px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    type="text"
+                    placeholder="Promo code (e.g. CAB10)"
+                    value={promoInput}
+                    onChange={(e) => {
+                      setPromoInput(e.target.value.toUpperCase())
+                      if (promoError) setPromoError('')
+                    }}
+                    maxLength={30}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      height: 36,
+                      borderRadius: 8,
+                      border: '1px solid #cbd5e1',
+                      padding: '0 10px',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      letterSpacing: '0.04em',
+                    }}
+                  />
+                  {appliedOffer ? (
+                    <button
+                      type="button"
+                      className="action-btn action-reject"
+                      style={{ height: 36, padding: '0 12px', borderRadius: 8 }}
+                      onClick={() => {
+                        setAppliedOffer(null)
+                        setPromoInput('')
+                      }}
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="action-btn action-confirm"
+                      style={{ height: 36, padding: '0 14px', borderRadius: 8 }}
+                      onClick={applyPromoCode}
+                    >
+                      Apply
+                    </button>
+                  )}
+                </div>
+                {promoError && <small style={{ fontSize: 11.5, color: '#b91c1c', fontWeight: 600 }}>{promoError}</small>}
+                {appliedOffer && (
+                  <small style={{ fontSize: 11.5, color: '#0f7a4c', fontWeight: 700 }}>
+                    ✓ {appliedOffer.code} applied ({appliedOffer.badge})
+                  </small>
+                )}
               </div>
               <div className="cab-summary-perks">
                 <span><Check size={14} /> Verified &amp; licensed driver</span>
