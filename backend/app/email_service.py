@@ -351,6 +351,7 @@ def send_cab_driver_assigned(transfer) -> None:
     )
     rows = [
         ("Booking Reference", transfer.ref),
+        ("Pickup OTP", getattr(transfer, "pickupOtp", None) or ""),
         ("Pickup", transfer.fromPlace),
         ("Drop", transfer.toPlace),
         ("Pickup Date", transfer.travelDate),
@@ -358,18 +359,23 @@ def send_cab_driver_assigned(transfer) -> None:
         ("Vehicle Details", vehicle_line or transfer.vehicleType),
         ("Status", transfer.status),
     ]
+    otp_note = (
+        f"Share Pickup OTP {transfer.pickupOtp} with your driver ONLY when you board the cab."
+        if getattr(transfer, "pickupOtp", None)
+        else "Please be ready at your pickup location 10 minutes before your scheduled pickup time."
+    )
     plain = (
         f"Hi {transfer.name},\n\n"
         f"A driver has been assigned for your upcoming cab trip!\n\n"
         + "\n".join(f"{k}: {v}" for k, v in rows if v)
-        + f"\n\nTrack your booking: {track_url}\nHelpdesk: {HELPDESK_PHONE}\n"
+        + f"\n\n{otp_note}\nTrack your booking: {track_url}\nHelpdesk: {HELPDESK_PHONE}\n"
     )
     body = _render_html(
         heading="Driver Assigned for Your Cab",
         greeting=f"Hi {transfer.name},",
         intro="Your cab is confirmed and a verified driver has been assigned to your trip.",
         rows=rows,
-        note="Please be ready at your pickup location 10 minutes before your scheduled pickup time.",
+        note=otp_note,
         cta_label="Track Your Ride",
         cta_url=track_url,
     )

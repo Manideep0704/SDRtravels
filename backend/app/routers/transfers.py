@@ -14,7 +14,13 @@ from app.email_service import (
     send_cab_status_updated,
     send_new_cab_alert_to_agents,
 )
-from app.schemas import TransferAssignUpdate, TransferCreate, TransferOut, TransferStatusUpdate
+from app.schemas import (
+    TransferAssignUpdate,
+    TransferCreate,
+    TransferOtpVerify,
+    TransferOut,
+    TransferStatusUpdate,
+)
 
 router = APIRouter(prefix="/transfers", tags=["transfers"])
 
@@ -28,6 +34,10 @@ def _generate_ref() -> str:
     alphabet = string.ascii_uppercase + string.digits
     rand_part = "".join(secrets.choice(alphabet) for _ in range(6))
     return f"TR-{date_part}-{rand_part}"
+
+
+def _generate_otp() -> str:
+    return f"{secrets.randbelow(9000) + 1000}"
 
 
 def _row_to_transfer(row) -> TransferOut:
@@ -50,6 +60,7 @@ def _row_to_transfer(row) -> TransferOut:
         assignedAgentName=row["assigned_agent_name"] if "assigned_agent_name" in keys else None,
         assignedVehicleName=row["assigned_vehicle_name"] if "assigned_vehicle_name" in keys else None,
         assignedVehicleNumber=row["assigned_vehicle_number"] if "assigned_vehicle_number" in keys else None,
+        pickupOtp=row["pickup_otp"] if "pickup_otp" in keys else None,
         createdAt=row["created_at"],
     )
 
@@ -130,13 +141,15 @@ def list_transfers(
     results = []
     for r in rows:
         item = _row_to_transfer(r)
-        if is_agent and item.assignedAgentId is not None and item.assignedAgentId != agent_id:
-            # Hide customer private contact details & GPS pin on rides accepted by another agent
-            item.mobile = "Hidden"
-            item.email = "hidden@sdrtravels.shop"
-            item.notes = " | ".join(
-                p for p in item.notes.split("|") if "Pickup GPS:" not in p
-            ).strip()
+        if is_agent:
+            # Never expose the customer's pickup OTP to driver accounts
+            item.pickupOtp = None
+            if item.assignedAgentId is not None and item.assignedAgentId != agent_id:
+                item.mobile = "Hidden"
+                item.email = "hidden@sdrtravels.shop"
+                item.notes = " | ".join(
+                    p for p in item.notes.split("|") if "Pickup GPS:" not in p
+                ).strip()
         results.append(item)
     return results
 
@@ -167,7 +180,8 @@ def accept_transfer(
         if not existing:
             raise HTTPException(status_code=404, detail="Ride not found.")
 
-        # Atomic first-come-first-served claim
+        # Atomic first-come-first-served claim + generate 4-digit pickup OTP
+        otp = existing["pickup_otp"] if "pickup_otp" in existing.keys() and existing["pickup_otp"] else _generate_otp()
         cur = conn.execute(
             """
             UPDATE transfers
@@ -175,6 +189,7 @@ def accept_transfer(
                 assigned_agent_name = ?,
                 assigned_vehicle_name = ?,
                 assigned_vehicle_number = ?,
+                pickup_otp = ?,
                 status = 'CONFIRMED'
             WHERE ref = ?
               AND assigned_agent_id IS NULL
@@ -185,6 +200,7 @@ def accept_transfer(
                 agent["name"],
                 agent["vehicle_name"] if "vehicle_name" in agent.keys() else None,
                 agent["vehicle_number"] if "vehicle_number" in agent.keys() else None,
+                otp,
                 existing["ref"],
             ),
         )
@@ -209,6 +225,58 @@ def accept_transfer(
     out = _row_to_transfer(updated)
     background_tasks.add_task(send_cab_driver_assigned, out)
     background_tasks.add_task(send_admin_cab_accepted, out)
+    # Hide OTP from the accepting driver's API response
+    out.pickupOtp = None
+    return out
+
+
+@router.post("/{ref}/start", response_model=TransferOut)
+def start_transfer_with_otp(
+    ref: str,
+    payload: TransferOtpVerify,
+    background_tasks: BackgroundTasks,
+    admin: dict = Depends(require_admin),
+):
+    with get_connection() as conn:
+        existing = conn.execute(
+            "SELECT * FROM transfers WHERE UPPER(ref) = ?", (ref.strip().upper(),)
+        ).fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Ride not found.")
+
+        if admin.get("role") == "agent":
+            assigned_id = existing["assigned_agent_id"] if "assigned_agent_id" in existing.keys() else None
+            if assigned_id != admin.get("id"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You can only start rides assigned to you.",
+                )
+
+        if existing["status"] != "CONFIRMED":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Only confirmed rides can be started with OTP.",
+            )
+
+        expected_otp = (existing["pickup_otp"] if "pickup_otp" in existing.keys() else "") or ""
+        if not expected_otp or payload.otp.strip() != expected_otp:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid OTP. Ask the customer for the 4-digit pickup OTP.",
+            )
+
+        conn.execute(
+            "UPDATE transfers SET status = 'ON_TRIP' WHERE ref = ?",
+            (existing["ref"],),
+        )
+        updated = conn.execute(
+            "SELECT * FROM transfers WHERE ref = ?", (existing["ref"],)
+        ).fetchone()
+
+    out = _row_to_transfer(updated)
+    background_tasks.add_task(send_cab_status_updated, out)
+    if admin.get("role") == "agent":
+        out.pickupOtp = None
     return out
 
 
@@ -250,6 +318,7 @@ def assign_transfer_driver(
             next_status = existing["status"]
             if next_status in ("NEW", "CONTACTED"):
                 next_status = "CONFIRMED"
+            otp = existing["pickup_otp"] if "pickup_otp" in existing.keys() and existing["pickup_otp"] else _generate_otp()
             conn.execute(
                 """
                 UPDATE transfers
@@ -257,6 +326,7 @@ def assign_transfer_driver(
                     assigned_agent_name = ?,
                     assigned_vehicle_name = ?,
                     assigned_vehicle_number = ?,
+                    pickup_otp = ?,
                     status = ?
                 WHERE ref = ?
                 """,
@@ -265,6 +335,7 @@ def assign_transfer_driver(
                     agent["name"],
                     agent["vehicle_name"] if "vehicle_name" in agent.keys() else None,
                     agent["vehicle_number"] if "vehicle_number" in agent.keys() else None,
+                    otp,
                     next_status,
                     existing["ref"],
                 ),

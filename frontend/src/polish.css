@@ -4020,6 +4020,11 @@ td {
   color: #0369a1;
 }
 
+.status-on_trip {
+  background: #fef3c7;
+  color: #b45309;
+}
+
 /* Distance-Based Fare Estimate Box */
 .cab-estimate-box {
   margin: 12px 0 6px;

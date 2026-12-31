@@ -142,11 +142,15 @@ class TransferCreate(BaseModel):
 
 
 class TransferStatusUpdate(BaseModel):
-    status: Literal["NEW", "CONTACTED", "CONFIRMED", "COMPLETED", "CANCELLED"]
+    status: Literal["NEW", "CONTACTED", "CONFIRMED", "ON_TRIP", "COMPLETED", "CANCELLED"]
 
 
 class TransferAssignUpdate(BaseModel):
     agentId: Optional[int] = None
+
+
+class TransferOtpVerify(BaseModel):
+    otp: str = Field(min_length=4, max_length=6)
 
 
 class TransferOut(BaseModel):
@@ -162,11 +166,12 @@ class TransferOut(BaseModel):
     passengers: int
     vehicleType: str
     notes: str
-    status: Literal["NEW", "CONTACTED", "CONFIRMED", "COMPLETED", "CANCELLED"]
+    status: Literal["NEW", "CONTACTED", "CONFIRMED", "ON_TRIP", "COMPLETED", "CANCELLED"]
     assignedAgentId: Optional[int] = None
     assignedAgentName: Optional[str] = None
     assignedVehicleName: Optional[str] = None
     assignedVehicleNumber: Optional[str] = None
+    pickupOtp: Optional[str] = None
     createdAt: str
 
 

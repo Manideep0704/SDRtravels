@@ -2766,11 +2766,14 @@ function AdminTransfers({
   onAssignTransfer,
   currentAgentId = null,
   onAcceptTransfer,
+  onStartTransfer,
 }) {
   const [filter, setFilter] = useState('ALL')
   const [query, setQuery] = useState('')
   const [assigningRef, setAssigningRef] = useState('')
   const [acceptingRef, setAcceptingRef] = useState('')
+  const [otpInputs, setOtpInputs] = useState({})
+  const [startingRef, setStartingRef] = useState('')
   const needle = query.trim().toLowerCase()
   const activeAgents = agents.filter((a) => a.active)
   const visible = transfers.filter((t) => {
@@ -2809,6 +2812,22 @@ function AdminTransfers({
     }
   }
 
+  const handleStart = async (ref) => {
+    if (!onStartTransfer) return
+    const code = String(otpInputs[ref] || '').trim()
+    if (code.length < 4) {
+      showToast('Enter the 4-digit Pickup OTP from the customer')
+      return
+    }
+    setStartingRef(ref)
+    try {
+      const ok = await onStartTransfer(ref, code)
+      if (ok) setOtpInputs((prev) => ({ ...prev, [ref]: '' }))
+    } finally {
+      setStartingRef('')
+    }
+  }
+
   return (
     <>
       <div className="admin-page-heading">
@@ -2826,11 +2845,11 @@ function AdminTransfers({
         <div className="table-toolbar">
           <div className="admin-tabs">
             {(isSuperAdmin
-              ? ['ALL', 'NEW', 'CONTACTED', 'CONFIRMED', 'COMPLETED', 'CANCELLED']
-              : ['ALL', 'AVAILABLE', 'MINE', 'COMPLETED']
+              ? ['ALL', 'NEW', 'CONTACTED', 'CONFIRMED', 'ON_TRIP', 'COMPLETED', 'CANCELLED']
+              : ['ALL', 'AVAILABLE', 'MINE', 'ON_TRIP', 'COMPLETED']
             ).map((v) => (
               <button className={filter === v ? 'selected' : ''} onClick={() => setFilter(v)} key={v}>
-                {v === 'ALL' ? 'All' : v === 'MINE' ? 'My Rides' : v[0] + v.slice(1).toLowerCase()}
+                {v === 'ALL' ? 'All' : v === 'MINE' ? 'My Rides' : v === 'ON_TRIP' ? 'On Trip' : v[0] + v.slice(1).toLowerCase()}
               </button>
             ))}
           </div>
@@ -2953,7 +2972,14 @@ function AdminTransfers({
                       ) : !isSuperAdmin && isAvailable ? (
                         <span className="status-pill status-pending">AVAILABLE</span>
                       ) : (
-                        <span className={`status-pill status-${t.status.toLowerCase()}`}>{t.status}</span>
+                        <span className={`status-pill status-${t.status.toLowerCase()}`}>
+                          {t.status === 'ON_TRIP' ? 'ON TRIP' : t.status}
+                        </span>
+                      )}
+                      {isSuperAdmin && t.pickupOtp && t.status === 'CONFIRMED' && (
+                        <small style={{ display: 'block', marginTop: 4, fontSize: 11, fontWeight: 700, color: '#0f4ea3' }}>
+                          OTP: {t.pickupOtp}
+                        </small>
                       )}
                     </td>
                     <td>
@@ -2981,8 +3007,31 @@ function AdminTransfers({
                             <button className="action-btn action-reject transfers-cancel-btn" title="Cancel transfer" onClick={() => onUpdateTransferStatus(t.ref, 'CANCELLED')}><X size={13} /></button>
                           </>
                         )}
-                        {(isSuperAdmin || isMine) && t.status === 'CONFIRMED' && (
+                        {(isSuperAdmin || isMine) && t.status === 'CONFIRMED' && t.pickupOtp !== '' && (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={4}
+                              placeholder="OTP"
+                              value={otpInputs[t.ref] || ''}
+                              onChange={(e) => setOtpInputs((prev) => ({ ...prev, [t.ref]: e.target.value.replace(/\D/g, '') }))}
+                              style={{ width: 60, height: 30, borderRadius: 7, border: '1px solid #cbd5e1', padding: '0 7px', fontSize: 12, fontWeight: 700, textAlign: 'center', letterSpacing: '0.1em' }}
+                            />
+                            <button
+                              className="action-btn action-confirm"
+                              disabled={startingRef === t.ref}
+                              onClick={() => handleStart(t.ref)}
+                            >
+                              {startingRef === t.ref ? '…' : 'Start'}
+                            </button>
+                          </div>
+                        )}
+                        {(isSuperAdmin || isMine) && t.status === 'ON_TRIP' && (
                           <button className="action-btn action-confirm" title="Mark ride completed" onClick={() => onUpdateTransferStatus(t.ref, 'COMPLETED')}><Check size={13} /> Complete</button>
+                        )}
+                        {isSuperAdmin && t.status === 'CONFIRMED' && (
+                          <button className="action-btn" title="Mark ride completed" onClick={() => onUpdateTransferStatus(t.ref, 'COMPLETED')}>Complete</button>
                         )}
                       </div>
                     </td>
@@ -3594,6 +3643,18 @@ function AdminPage() {
     }
   }
 
+  const startTransfer = async (ref, otp) => {
+    try {
+      const updated = await api.startTransfer(ref, otp)
+      setTransfers((rows) => rows.map((row) => (row.ref === ref ? updated : row)))
+      showToast(`OTP verified! Ride ${ref} started.`)
+      return true
+    } catch (err) {
+      showToast(err.message || 'Invalid OTP')
+      return false
+    }
+  }
+
   const handlePackageCreated = (created) => {
     setPackages((rows) => [created, ...rows])
   }
@@ -3674,6 +3735,7 @@ function AdminPage() {
               onAssignTransfer={assignTransfer}
               currentAgentId={adminUser?.id ?? null}
               onAcceptTransfer={acceptTransfer}
+              onStartTransfer={startTransfer}
             />
           }
         />

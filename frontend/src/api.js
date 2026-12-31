@@ -143,6 +143,11 @@ export const api = {
     request(`/transfers/${encodeURIComponent(ref)}/accept`, {
       method: 'POST',
     }),
+  startTransfer: (ref, otp) =>
+    request(`/transfers/${encodeURIComponent(ref)}/start`, {
+      method: 'POST',
+      body: JSON.stringify({ otp }),
+    }),
   getOffers: (activeOnly) =>
     request(`/offers${activeOnly !== undefined ? `?active=${activeOnly}` : ''}`),
   createOffer: (payload) =>
