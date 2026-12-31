@@ -7,6 +7,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, s
 from app.auth import require_admin, require_super_admin
 from app.db import get_connection
 from app.email_service import (
+    send_admin_cab_accepted,
+    send_admin_new_cab_booking,
     send_cab_booking_received,
     send_cab_driver_assigned,
     send_cab_status_updated,
@@ -93,6 +95,7 @@ def create_transfer(payload: TransferCreate, background_tasks: BackgroundTasks):
     out = _row_to_transfer(row)
     agent_emails = [r["email"] for r in agent_rows if r["email"]]
     background_tasks.add_task(send_cab_booking_received, out)
+    background_tasks.add_task(send_admin_new_cab_booking, out)
     if agent_emails:
         background_tasks.add_task(send_new_cab_alert_to_agents, out, agent_emails)
     return out
@@ -205,6 +208,7 @@ def accept_transfer(
         ).fetchone()
     out = _row_to_transfer(updated)
     background_tasks.add_task(send_cab_driver_assigned, out)
+    background_tasks.add_task(send_admin_cab_accepted, out)
     return out
 
 

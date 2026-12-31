@@ -6,7 +6,11 @@ from typing import Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from app.auth import require_admin
 from app.db import get_connection
-from app.email_service import send_tour_booking_received, send_tour_booking_status
+from app.email_service import (
+    send_admin_new_tour_booking,
+    send_tour_booking_received,
+    send_tour_booking_status,
+)
 from app.schemas import BookingCreate, BookingOut, BookingStatusUpdate
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
@@ -83,6 +87,7 @@ def create_booking(payload: BookingCreate, background_tasks: BackgroundTasks):
         row = conn.execute("SELECT * FROM bookings WHERE ref = ?", (ref,)).fetchone()
     out = _row_to_booking(row)
     background_tasks.add_task(send_tour_booking_received, out)
+    background_tasks.add_task(send_admin_new_tour_booking, out)
     return out
 
 

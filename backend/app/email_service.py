@@ -18,6 +18,7 @@ RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
 RESEND_FROM = os.getenv("RESEND_FROM", f"{SMTP_FROM_NAME} <onboarding@resend.dev>")
 HELPDESK_PHONE = "+91 87124 14494"
 PUBLIC_SITE_URL = os.getenv("PUBLIC_SITE_URL", "https://sdrtravels.shop").rstrip("/")
+ADMIN_ALERT_EMAIL = os.getenv("ADMIN_ALERT_EMAIL", "sdrtravels.official@gmail.com").strip()
 
 
 def _render_html(
@@ -457,4 +458,148 @@ def send_newsletter_welcome(email: str) -> None:
         "Welcome to SDR Tours and Travels!",
         plain,
         body,
+    )
+
+
+def send_admin_new_tour_booking(booking) -> None:
+    admin_to = os.getenv("ADMIN_ALERT_EMAIL", ADMIN_ALERT_EMAIL).strip()
+    if not admin_to:
+        return
+    admin_url = f"{PUBLIC_SITE_URL}/admin/bookings"
+    rows = [
+        ("Booking Reference", booking.ref),
+        ("Customer", booking.name),
+        ("Mobile", f"+91 {booking.mobile}"),
+        ("Email", booking.email),
+        ("Tour Package", booking.packageTitle),
+        ("Departure Date", booking.date),
+        ("Travellers", f"{booking.adults} adult(s), {booking.children} child(ren)"),
+        ("Notes", booking.notes or ""),
+    ]
+    plain = (
+        f"New tour booking received!\n\n"
+        + "\n".join(f"{k}: {v}" for k, v in rows if v)
+        + f"\n\nManage bookings: {admin_url}\n"
+    )
+    body = _render_html(
+        heading="New Tour Booking Alert",
+        greeting="Hello Super Admin,",
+        intro="A customer just submitted a new tour booking request on SDR Tours and Travels.",
+        rows=rows,
+        cta_label="Open Tour Bookings",
+        cta_url=admin_url,
+    )
+    send_email(
+        admin_to,
+        f"[ADMIN] New Tour Booking ({booking.ref}) — {booking.name}",
+        plain,
+        body,
+        reply_to=booking.email,
+    )
+
+
+def send_admin_new_cab_booking(transfer) -> None:
+    admin_to = os.getenv("ADMIN_ALERT_EMAIL", ADMIN_ALERT_EMAIL).strip()
+    if not admin_to:
+        return
+    admin_url = f"{PUBLIC_SITE_URL}/admin/transfers"
+    rows = [
+        ("Booking Reference", transfer.ref),
+        ("Customer", transfer.name),
+        ("Mobile", f"+91 {transfer.mobile}"),
+        ("Email", transfer.email),
+        ("Pickup", transfer.fromPlace),
+        ("Drop", transfer.toPlace),
+        ("Trip Type", transfer.tripType),
+        ("Pickup Date", transfer.travelDate),
+        ("Return Date", transfer.returnDate or ""),
+        ("Vehicle", f"{transfer.vehicleType} ({transfer.passengers} pax)"),
+        ("Details / Estimate", transfer.notes or ""),
+    ]
+    plain = (
+        f"New cab booking received!\n\n"
+        + "\n".join(f"{k}: {v}" for k, v in rows if v)
+        + f"\n\nManage cab dispatch: {admin_url}\n"
+    )
+    body = _render_html(
+        heading="New Cab Booking Alert",
+        greeting="Hello Super Admin,",
+        intro="A customer just booked a cab ride. Active agents have also been notified to accept it.",
+        rows=rows,
+        cta_label="Open Cab Dispatch",
+        cta_url=admin_url,
+    )
+    send_email(
+        admin_to,
+        f"[ADMIN] New Cab Booking ({transfer.ref}) — {transfer.fromPlace} → {transfer.toPlace}",
+        plain,
+        body,
+        reply_to=transfer.email,
+    )
+
+
+def send_admin_cab_accepted(transfer) -> None:
+    admin_to = os.getenv("ADMIN_ALERT_EMAIL", ADMIN_ALERT_EMAIL).strip()
+    if not admin_to:
+        return
+    admin_url = f"{PUBLIC_SITE_URL}/admin/transfers"
+    vehicle_line = " · ".join(
+        p for p in [transfer.assignedVehicleName, transfer.assignedVehicleNumber] if p
+    )
+    rows = [
+        ("Booking Reference", transfer.ref),
+        ("Accepted By", transfer.assignedAgentName or "Agent"),
+        ("Vehicle", vehicle_line or transfer.vehicleType),
+        ("Customer", f"{transfer.name} (+91 {transfer.mobile})"),
+        ("Route", f"{transfer.fromPlace} → {transfer.toPlace}"),
+        ("Pickup Date", transfer.travelDate),
+        ("Status", transfer.status),
+    ]
+    plain = (
+        f"Ride {transfer.ref} was accepted by {transfer.assignedAgentName}.\n\n"
+        + "\n".join(f"{k}: {v}" for k, v in rows if v)
+        + f"\n\nView dispatch: {admin_url}\n"
+    )
+    body = _render_html(
+        heading="Cab Ride Accepted by Agent",
+        greeting="Hello Super Admin,",
+        intro=f"{transfer.assignedAgentName or 'An agent'} has accepted cab booking {transfer.ref}. The customer has been notified automatically.",
+        rows=rows,
+        cta_label="View Cab Dispatch",
+        cta_url=admin_url,
+    )
+    send_email(
+        admin_to,
+        f"[ADMIN] Ride Accepted ({transfer.ref}) by {transfer.assignedAgentName or 'Agent'}",
+        plain,
+        body,
+    )
+
+
+def send_admin_contact_inquiry(name: str, email: str, message: str) -> None:
+    admin_to = os.getenv("ADMIN_ALERT_EMAIL", ADMIN_ALERT_EMAIL).strip()
+    if not admin_to:
+        return
+    rows = [
+        ("Name", name),
+        ("Email", email),
+        ("Message", message),
+    ]
+    plain = (
+        f"New contact inquiry from {name} ({email}):\n\n{message}\n"
+    )
+    body = _render_html(
+        heading="New Contact Inquiry",
+        greeting="Hello Super Admin,",
+        intro="A visitor submitted a message through the Contact form. Reply directly to this email to respond to the customer.",
+        rows=rows,
+        cta_label="Open Travel Desk",
+        cta_url=f"{PUBLIC_SITE_URL}/admin",
+    )
+    send_email(
+        admin_to,
+        f"[ADMIN] New Inquiry from {name}",
+        plain,
+        body,
+        reply_to=email,
     )

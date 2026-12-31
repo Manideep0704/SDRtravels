@@ -1,7 +1,11 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, BackgroundTasks, status
 from app.db import get_connection
-from app.email_service import send_contact_acknowledgement, send_newsletter_welcome
+from app.email_service import (
+    send_admin_contact_inquiry,
+    send_contact_acknowledgement,
+    send_newsletter_welcome,
+)
 from app.schemas import ContactCreate, MessageResponse, NewsletterCreate
 
 router = APIRouter(tags=["inquiries"])
@@ -23,6 +27,7 @@ def submit_contact(payload: ContactCreate, background_tasks: BackgroundTasks):
             ),
         )
     background_tasks.add_task(send_contact_acknowledgement, name, email, message)
+    background_tasks.add_task(send_admin_contact_inquiry, name, email, message)
     return MessageResponse(message="Message received. A real person will get back to you soon.")
 
 
