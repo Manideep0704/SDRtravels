@@ -2828,6 +2828,54 @@ function AdminTransfers({
     }
   }
 
+  const extractFareAmount = (fareText = '') => {
+    const m = String(fareText || '').replace(/,/g, '').match(/₹\s*(\d+(?:\.\d+)?)/)
+    return m ? Math.round(Number(m[1])) : 0
+  }
+
+  const exportTransfersCsv = () => {
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const headers = [
+      'Ref', 'Customer', 'Mobile', 'Email', 'Pickup', 'Drop', 'Trip Type',
+      'Date', 'Pickup Time', 'Vehicle', 'Passengers', 'Distance', 'Fare', 'Driver', 'Status', 'Created At',
+    ]
+    const lines = [headers.join(',')]
+    visible.forEach((t) => {
+      const p = parseTransferNotes(t.notes)
+      lines.push([
+        t.ref, t.name, t.mobile, t.email, t.fromPlace, t.toPlace, t.tripType,
+        t.travelDate, p.pickupTime, t.vehicleType, t.passengers, p.distance,
+        p.fare, t.assignedAgentName || 'Unassigned', t.status, t.createdAt,
+      ].map(esc).join(','))
+    })
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `sdr-cab-bookings-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    showToast(`Exported ${visible.length} cab booking(s) to CSV`)
+  }
+
+  const summaryRows = isSuperAdmin
+    ? transfers
+    : transfers.filter((t) => t.assignedAgentId !== null && t.assignedAgentId === currentAgentId)
+  const completedRows = summaryRows.filter((t) => t.status === 'COMPLETED')
+  const onTripRows = summaryRows.filter((t) => t.status === 'ON_TRIP')
+  const completedRevenue = completedRows.reduce((sum, t) => sum + extractFareAmount(parseTransferNotes(t.notes).fare), 0)
+  const driverTotals = isSuperAdmin
+    ? Object.values(
+        completedRows.reduce((acc, t) => {
+          const key = t.assignedAgentName || 'Unassigned'
+          if (!acc[key]) acc[key] = { name: key, rides: 0, amount: 0 }
+          acc[key].rides += 1
+          acc[key].amount += extractFareAmount(parseTransferNotes(t.notes).fare)
+          return acc
+        }, {})
+      )
+    : []
+
   return (
     <>
       <div className="admin-page-heading">
@@ -2840,7 +2888,40 @@ function AdminTransfers({
               : 'Accept available cab rides first-come-first-served. Rides taken by another agent are marked automatically.'}
           </p>
         </div>
+        {isSuperAdmin && (
+          <button className="button button-dark" onClick={exportTransfersCsv} disabled={visible.length === 0}>
+            <Download size={15} /> Export CSV
+          </button>
+        )}
       </div>
+
+      <div className="stats-grid" style={{ marginBottom: 14 }}>
+        <div className="stat-card"><span>{isSuperAdmin ? 'TOTAL RIDES' : 'MY RIDES'}</span><strong>{summaryRows.length}</strong><small>{isSuperAdmin ? 'All cab requests' : 'Accepted / assigned'}</small></div>
+        <div className="stat-card"><span>ON TRIP</span><strong>{onTripRows.length}</strong><small>OTP verified active</small></div>
+        <div className="stat-card"><span>COMPLETED</span><strong>{completedRows.length}</strong><small>Finished trips</small></div>
+        <div className="stat-card"><span>EST. REVENUE</span><strong>₹{formatPrice(completedRevenue)}</strong><small>From completed rides</small></div>
+      </div>
+
+      {isSuperAdmin && driverTotals.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+          {driverTotals.map((d) => (
+            <span
+              key={d.name}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 999,
+                background: '#eef5ff',
+                border: '1px solid #c5daf8',
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#072452',
+              }}
+            >
+              {d.name}: {d.rides} completed · ₹{formatPrice(d.amount)}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="admin-panel table-panel">
         <div className="table-toolbar">
           <div className="admin-tabs">
