@@ -1778,20 +1778,28 @@ function TransferPage() {
                 <button
                   type="button"
                   className="cab-success-secondary"
-                  onClick={() => {
-                    setCreated(null)
-                    setError('')
-                    setPickupTime('')
-                    setPickupLandmark('')
-                    setPickupPinUrl('')
-                    setPickupCoords(null)
-                    setRouteInfo(null)
-                    setShowMapPicker(false)
-                  }}
+                  onClick={() => openCabReceiptWindow(created, parsedCreated)}
                 >
-                  Book Another Cab
+                  <Download size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Download Receipt
                 </button>
               </div>
+              <button
+                type="button"
+                className="text-link"
+                style={{ marginTop: 14, background: 'none', border: 'none', cursor: 'pointer', fontSize: 13 }}
+                onClick={() => {
+                  setCreated(null)
+                  setError('')
+                  setPickupTime('')
+                  setPickupLandmark('')
+                  setPickupPinUrl('')
+                  setPickupCoords(null)
+                  setRouteInfo(null)
+                  setShowMapPicker(false)
+                }}
+              >
+                Book Another Cab
+              </button>
             </div>
           )
         })() : (
@@ -2739,6 +2747,81 @@ function parseTransferNotes(notes = '') {
   return result
 }
 
+function escHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function openCabReceiptWindow(t, parsed) {
+  const vehicleInfo = [t.assignedVehicleName || t.vehicleType, t.assignedVehicleNumber].filter(Boolean).join(' · ')
+  const rows = [
+    ['Booking ID', t.ref],
+    ['Status', t.status === 'ON_TRIP' ? 'ON TRIP' : t.status],
+    ['Customer Name', t.name],
+    ['Mobile', t.mobile && t.mobile !== 'Hidden' ? `+91 ${t.mobile}` : '—'],
+    ['Email', t.email && t.email !== 'hidden@sdrtravels.shop' ? t.email : '—'],
+    ['Pickup Location', t.fromPlace + (parsed.landmark ? ` (${parsed.landmark})` : '')],
+    ['Drop Location', t.toPlace],
+    ['Trip Type', t.tripType],
+    ['Date & Time', `${t.travelDate}${parsed.pickupTime ? ` · ${parsed.pickupTime}` : ''}`],
+    ['Vehicle & Seats', `${vehicleInfo} (${t.passengers} pax)`],
+    ['Assigned Driver', t.assignedAgentName || 'To be assigned'],
+    ['Distance', parsed.distance || '—'],
+    ['Fare / Estimate', parsed.fare || 'As per confirmed quote'],
+  ]
+  const rowsHtml = rows
+    .map(([k, v]) => `<tr><td class="k">${escHtml(k)}</td><td class="v">${escHtml(v)}</td></tr>`)
+    .join('')
+  const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Receipt ${escHtml(t.ref)} — SDR Tours & Travels</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;background:#f3f6fb;margin:0;padding:24px;color:#0f172a}
+    .card{max-width:680px;margin:0 auto;background:#fff;border:1px solid #dbe5f2;border-radius:12px;overflow:hidden}
+    .head{background:linear-gradient(120deg,#072452,#0f4ea3);color:#fff;padding:22px 26px;display:flex;justify-content:space-between;align-items:center}
+    .head h1{margin:0;font-size:20px}
+    .head p{margin:4px 0 0;font-size:12px;opacity:.85}
+    .ref{text-align:right;font-size:12px}
+    .ref strong{display:block;font-size:16px;letter-spacing:.04em}
+    table{width:100%;border-collapse:collapse}
+    td{padding:10px 26px;border-bottom:1px solid #e6edf5;font-size:13px}
+    td.k{color:#64748b;width:36%}
+    td.v{font-weight:600;color:#0f172a}
+    .foot{padding:16px 26px;background:#f8fafd;font-size:12px;color:#475569;display:flex;justify-content:space-between;align-items:center}
+    .print-btn{padding:8px 14px;border:0;border-radius:8px;background:#0f4ea3;color:#fff;font-weight:700;cursor:pointer}
+    @media print{body{background:#fff;padding:0}.card{border:0}.print-btn{display:none}}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <div><h1>SDR Tours and Travels</h1><p>Cab Booking Receipt · All Over India</p></div>
+      <div class="ref">BOOKING ID<strong>${escHtml(t.ref)}</strong></div>
+    </div>
+    <table>${rowsHtml}</table>
+    <div class="foot">
+      <span>Helpdesk: <strong>+91 87124 14494</strong> · sdrtravels.info@gmail.com</span>
+      <button class="print-btn" onclick="window.print()">Print / Save PDF</button>
+    </div>
+  </div>
+</body>
+</html>`
+  const win = window.open('', '_blank', 'width=760,height=820')
+  if (!win) {
+    showToast('Please allow pop-ups to download the receipt')
+    return
+  }
+  win.document.open()
+  win.document.write(html)
+  win.document.close()
+}
+
 function buildCabWhatsAppUrl(t, parsed) {
   const digits = String(t.mobile || '').replace(/\D/g, '').slice(-10)
   if (!digits) return ''
@@ -3113,6 +3196,9 @@ function AdminTransfers({
                         )}
                         {isSuperAdmin && t.status === 'CONFIRMED' && (
                           <button className="action-btn" title="Mark ride completed" onClick={() => onUpdateTransferStatus(t.ref, 'COMPLETED')}>Complete</button>
+                        )}
+                        {(isSuperAdmin || isMine) && (
+                          <button className="action-btn" title="Download / Print receipt" onClick={() => openCabReceiptWindow(t, parsed)}><Download size={13} /> Receipt</button>
                         )}
                       </div>
                     </td>
