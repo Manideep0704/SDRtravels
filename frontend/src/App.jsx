@@ -2739,6 +2739,25 @@ function parseTransferNotes(notes = '') {
   return result
 }
 
+function buildCabWhatsAppUrl(t, parsed) {
+  const digits = String(t.mobile || '').replace(/\D/g, '').slice(-10)
+  if (!digits) return ''
+  const vehicleInfo = [t.assignedVehicleName || t.vehicleType, t.assignedVehicleNumber].filter(Boolean).join(' · ')
+  const lines = [
+    `Hello ${t.name},`,
+    `This is regarding your SDR Tours & Travels cab booking *${t.ref}*.`,
+    `Pickup: ${t.fromPlace}${parsed.landmark ? ` (${parsed.landmark})` : ''}`,
+    `Drop: ${t.toPlace}`,
+    `Date: ${t.travelDate}${parsed.pickupTime ? ` at ${parsed.pickupTime}` : ''}`,
+    `Vehicle: ${vehicleInfo}`,
+    parsed.fare ? parsed.fare : '',
+    t.assignedAgentName ? `Driver: ${t.assignedAgentName}` : '',
+    parsed.gpsUrl ? `Pickup Pin: ${parsed.gpsUrl}` : '',
+    `Helpdesk: +91 87124 14494`,
+  ].filter(Boolean)
+  return `https://wa.me/91${digits}?text=${encodeURIComponent(lines.join('\n'))}`
+}
+
 function AdminTransfers({
   transfers,
   onUpdateTransferStatus,
@@ -2855,12 +2874,14 @@ function AdminTransfers({
                           {!isTakenByOther && !isAvailable && (
                             <div className="transfers-inline-contact">
                               <a href={`tel:+91${t.mobile}`} title={`Call ${t.mobile}`}><Phone size={12} /> {t.mobile}</a>
+                              <a href={buildCabWhatsAppUrl(t, parsed)} target="_blank" rel="noreferrer" title="Send WhatsApp update" style={{ color: '#15803d' }}><MessageCircle size={12} /></a>
                               <a href={`mailto:${t.email}`} title={`Email ${t.email}`}><Mail size={12} /></a>
                             </div>
                           )}
                           {isSuperAdmin && isAvailable && (
                             <div className="transfers-inline-contact">
                               <a href={`tel:+91${t.mobile}`} title={`Call ${t.mobile}`}><Phone size={12} /> {t.mobile}</a>
+                              <a href={buildCabWhatsAppUrl(t, parsed)} target="_blank" rel="noreferrer" title="Send WhatsApp update" style={{ color: '#15803d' }}><MessageCircle size={12} /></a>
                               <a href={`mailto:${t.email}`} title={`Email ${t.email}`}><Mail size={12} /></a>
                             </div>
                           )}
