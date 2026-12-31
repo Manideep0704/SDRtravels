@@ -260,6 +260,7 @@ class AgentCreate(BaseModel):
 
 class AgentUpdate(BaseModel):
     active: Optional[bool] = None
+    password: Optional[str] = Field(default=None, min_length=4, max_length=128)
 
 
 class AgentOut(BaseModel):

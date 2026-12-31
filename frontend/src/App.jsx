@@ -3764,6 +3764,22 @@ function AdminAgents({ agents, onAgentCreated, onAgentUpdated, onAgentDeleted })
                     <td>{new Date(a.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
                     <td>
                       <span className="table-actions">
+                        <button
+                          className="action-btn"
+                          title="Reset agent password"
+                          onClick={() => {
+                            const nextPw = window.prompt(`Enter a new password for ${a.name} (minimum 4 characters):`)
+                            if (nextPw === null) return
+                            if (nextPw.trim().length < 4) {
+                              showToast('Password must be at least 4 characters')
+                              return
+                            }
+                            onAgentUpdated(a.id, { password: nextPw.trim() })
+                            showToast(`Password reset for ${a.name}`)
+                          }}
+                        >
+                          <Lock size={13} /> Reset Password
+                        </button>
                         <button className="action-btn" onClick={() => onAgentUpdated(a.id, { active: !a.active })}>
                           {a.active ? 'Disable' : 'Enable'}
                         </button>

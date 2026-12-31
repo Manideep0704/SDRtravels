@@ -125,6 +125,12 @@ def update_agent(
                 "UPDATE agents SET active = ? WHERE id = ?",
                 (1 if payload.active else 0, agent_id),
             )
+        if payload.password is not None:
+            pw_hash, salt = hash_password(payload.password)
+            conn.execute(
+                "UPDATE agents SET password_hash = ?, salt = ? WHERE id = ?",
+                (pw_hash, salt, agent_id),
+            )
         row = conn.execute("SELECT * FROM agents WHERE id = ?", (agent_id,)).fetchone()
     return _row_to_agent(row)
 
