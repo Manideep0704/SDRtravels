@@ -18,9 +18,15 @@ services:
       - key: ADMIN_USERNAME
         value: sdrtravels.official@gmail.com
       - key: ADMIN_PASSWORD
-        value: sdr2026
+        sync: false
+      - key: ADMIN_ALERT_EMAIL
+        value: sdrtravels.official@gmail.com
       - key: AUTH_SECRET
         generateValue: true
+      - key: EMAIL_WEBHOOK_URL
+        sync: false
+      - key: EMAIL_WEBHOOK_SECRET
+        sync: false
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT

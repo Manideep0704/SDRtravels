@@ -3707,7 +3707,7 @@ function AdminAgents({ agents, onAgentCreated, onAgentUpdated, onAgentDeleted })
           <div className="field-grid">
             <label>Full name<input name="name" required placeholder="e.g. Rahul Sharma" maxLength="100" /></label>
             <label>Agent email<input name="email" type="email" required placeholder="agent@sdrtours.travel" maxLength="254" /></label>
-            <label className="full-field">Password<PasswordInput name="password" minLength={4} placeholder="Minimum 4 characters" /></label>
+            <label className="full-field">Password<PasswordInput name="password" minLength={8} placeholder="Minimum 8 characters" /></label>
           </div>
 
           <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--line, #e2e8f0)' }}>
@@ -3766,16 +3766,29 @@ function AdminAgents({ agents, onAgentCreated, onAgentUpdated, onAgentDeleted })
                           {docs.length > 0 && (
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
                               {docs.map(([label, url]) => (
-                                <a
+                                <button
+                                  type="button"
                                   key={label}
-                                  href={url}
-                                  target="_blank"
-                                  rel="noreferrer"
                                   className="action-btn"
-                                  style={{ textDecoration: 'none', fontSize: '0.75rem', padding: '2px 8px' }}
+                                  style={{ fontSize: '0.75rem', padding: '2px 8px' }}
+                                  onClick={async () => {
+                                    try {
+                                      const token = authStorage.get()
+                                      const resp = await fetch(url, {
+                                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                      })
+                                      if (!resp.ok) throw new Error('Unable to open document')
+                                      const blob = await resp.blob()
+                                      const objUrl = URL.createObjectURL(blob)
+                                      window.open(objUrl, '_blank', 'noopener,noreferrer')
+                                      setTimeout(() => URL.revokeObjectURL(objUrl), 60000)
+                                    } catch (err) {
+                                      showToast(err.message || 'Could not open document')
+                                    }
+                                  }}
                                 >
                                   {label}
-                                </a>
+                                </button>
                               ))}
                             </div>
                           )}
@@ -3796,10 +3809,10 @@ function AdminAgents({ agents, onAgentCreated, onAgentUpdated, onAgentDeleted })
                           className="action-btn"
                           title="Reset agent password"
                           onClick={() => {
-                            const nextPw = window.prompt(`Enter a new password for ${a.name} (minimum 4 characters):`)
+                            const nextPw = window.prompt(`Enter a new password for ${a.name} (minimum 8 characters):`)
                             if (nextPw === null) return
-                            if (nextPw.trim().length < 4) {
-                              showToast('Password must be at least 4 characters')
+                            if (nextPw.trim().length < 8) {
+                              showToast('Password must be at least 8 characters')
                               return
                             }
                             onAgentUpdated(a.id, { password: nextPw.trim() })

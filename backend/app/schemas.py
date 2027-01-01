@@ -252,7 +252,7 @@ class AdminUserOut(BaseModel):
 class AgentCreate(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     email: EmailStr
-    password: str = Field(min_length=4, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     vehicleName: str = Field(min_length=2, max_length=120)
     vehicleNumber: str = Field(min_length=2, max_length=40)
     rcDocUrl: str = Field(min_length=5, max_length=500)
@@ -264,7 +264,7 @@ class AgentCreate(BaseModel):
 
 class AgentUpdate(BaseModel):
     active: Optional[bool] = None
-    password: Optional[str] = Field(default=None, min_length=4, max_length=128)
+    password: Optional[str] = Field(default=None, min_length=8, max_length=128)
 
 
 class AgentOut(BaseModel):

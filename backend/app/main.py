@@ -7,7 +7,8 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from app.auth import require_super_admin
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from app.auth import require_admin, require_super_admin
 from app.db import UPLOAD_DIR, USING_POSTGRES, get_uploaded_file, init_db
 from app.email_service import send_email_with_status
 from app.routers import agents, auth, bookings, inquiries, offers, packages, transfers
@@ -88,10 +89,20 @@ app.include_router(inquiries.router, prefix="/api/v1")
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
+_upload_bearer = HTTPBearer(auto_error=False)
+
+
 @app.get("/uploads/{filename}")
-def serve_upload(filename: str):
+def serve_upload(
+    filename: str,
+    creds: HTTPAuthorizationCredentials = Depends(_upload_bearer),
+):
     if "/" in filename or "\\" in filename or ".." in filename:
         raise HTTPException(status_code=400, detail="Invalid filename")
+    # Protect driver KYC documents (RC, DL, Fitness, Permit) for Super Admin only
+    if filename.startswith("agent_"):
+        principal = require_admin(creds)
+        require_super_admin(principal)
     found = get_uploaded_file(filename)
     if not found:
         raise HTTPException(status_code=404, detail="File not found")
