@@ -891,6 +891,10 @@ function BookingPage() {
   const [children, setChildren] = useState(0)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [tourOffers, setTourOffers] = useState([])
+  const [promoInput, setPromoInput] = useState('')
+  const [appliedOffer, setAppliedOffer] = useState(null)
+  const [promoError, setPromoError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -899,11 +903,51 @@ function BookingPage() {
       .then((data) => { if (active) setItem(data) })
       .catch(() => { if (active) setItem(null) })
       .finally(() => { if (active) setLoading(false) })
+    api.getOffers(true)
+      .then((rows) => {
+        if (active) setTourOffers(Array.isArray(rows) ? rows.filter((o) => o.code && o.code.trim()) : [])
+      })
+      .catch(() => { if (active) setTourOffers([]) })
     return () => { active = false }
   }, [slug])
 
   if (loading) return <PublicLayout><div className="container form-page"><p>Loading trip…</p></div></PublicLayout>
   if (!item) return <PublicLayout><NotFound /></PublicLayout>
+
+  const baseTotal = item.price * adults + Math.round(item.price * 0.5) * children
+  const calcTourDiscount = (amount, offer) => {
+    if (!amount || !offer?.badge) return 0
+    const badge = String(offer.badge).replace(/,/g, '')
+    const pctMatch = badge.match(/(\d+(?:\.\d+)?)\s*%/)
+    if (pctMatch) return Math.min(amount, Math.round((amount * Number(pctMatch[1])) / 100))
+    const flatMatch = badge.match(/₹\s*(\d+(?:\.\d+)?)/)
+    if (flatMatch) return Math.min(amount, Math.round(Number(flatMatch[1])))
+    return 0
+  }
+  const discountAmt = calcTourDiscount(baseTotal, appliedOffer)
+  const finalTotal = Math.max(0, baseTotal - discountAmt)
+
+  const applyTourPromo = () => {
+    const code = promoInput.trim().toUpperCase()
+    setPromoError('')
+    if (!code) {
+      setPromoError('Enter a promo code first.')
+      return
+    }
+    const found = tourOffers.find((o) => o.code.trim().toUpperCase() === code)
+    if (!found) {
+      setAppliedOffer(null)
+      setPromoError('Invalid or expired promo code.')
+      return
+    }
+    if (found.targetPath && found.targetPath !== '/packages') {
+      setAppliedOffer(null)
+      setPromoError(`Code ${code} is only valid for cab bookings.`)
+      return
+    }
+    setAppliedOffer(found)
+    showToast(`Promo ${found.code} applied (${found.badge})`)
+  }
 
   const submit = async (e) => {
     e.preventDefault()
@@ -916,12 +960,15 @@ function BookingPage() {
       return
     }
     setSubmitting(true)
+    const userNotes = String(data.get('notes') || '').trim()
+    const totalNote = `Est. Total: ₹${formatPrice(finalTotal)}${appliedOffer ? ` (Promo ${appliedOffer.code} -₹${formatPrice(discountAmt)})` : ''}`
+    const combinedNotes = [totalNote, userNotes].filter(Boolean).join(' | ').slice(0, 500)
     try {
       const booking = await api.createBooking({
         name,
         mobile,
         email: String(data.get('email') || ''),
-        notes: String(data.get('notes') || ''),
+        notes: combinedNotes,
         packageId: item.id,
         date: String(data.get('date') || item.dates[0]),
         adults,
@@ -1000,8 +1047,76 @@ function BookingPage() {
             <h3>{item.title}</h3>
             <p><MapPin size={14} />{item.place}</p>
             <div className="summary-meta"><span><Clock3 size={14} />{item.duration}</span><span><Users size={14} />{item.group}</span></div>
-            <div className="summary-price"><span>Estimated per person</span><strong>₹{formatPrice(item.price)}</strong></div>
-            <div className="summary-foot"><span>Total estimated for {adults + children} traveller{adults + children === 1 ? '' : 's'}: <strong>₹{formatPrice(item.price * (adults + children))}</strong></span></div>
+            <div className="summary-price"><span>Estimated per adult</span><strong>₹{formatPrice(item.price)}</strong></div>
+            {children > 0 && (
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: -4, marginBottom: 8 }}>
+                Children under 12: ₹{formatPrice(Math.round(item.price * 0.5))} each (50% fare)
+              </div>
+            )}
+            <div style={{ margin: '10px 0', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  type="text"
+                  placeholder="Promo code (e.g. SDR1500)"
+                  value={promoInput}
+                  onChange={(e) => {
+                    setPromoInput(e.target.value.toUpperCase())
+                    if (promoError) setPromoError('')
+                  }}
+                  maxLength={30}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    height: 36,
+                    borderRadius: 8,
+                    border: '1px solid #cbd5e1',
+                    padding: '0 10px',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    letterSpacing: '0.04em',
+                  }}
+                />
+                {appliedOffer ? (
+                  <button
+                    type="button"
+                    className="action-btn action-reject"
+                    style={{ height: 36, padding: '0 12px', borderRadius: 8 }}
+                    onClick={() => {
+                      setAppliedOffer(null)
+                      setPromoInput('')
+                    }}
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="action-btn action-confirm"
+                    style={{ height: 36, padding: '0 14px', borderRadius: 8 }}
+                    onClick={applyTourPromo}
+                  >
+                    Apply
+                  </button>
+                )}
+              </div>
+              {promoError && <small style={{ fontSize: 11.5, color: '#b91c1c', fontWeight: 600 }}>{promoError}</small>}
+              {appliedOffer && (
+                <small style={{ fontSize: 11.5, color: '#0f7a4c', fontWeight: 700 }}>
+                  ✓ {appliedOffer.code} applied ({appliedOffer.badge} · Saved ₹{formatPrice(discountAmt)})
+                </small>
+              )}
+            </div>
+            <div className="summary-foot">
+              <span>
+                Total estimated for {adults + children} traveller{adults + children === 1 ? '' : 's'}:{' '}
+                <strong>₹{formatPrice(finalTotal)}</strong>
+                {appliedOffer && discountAmt > 0 && (
+                  <span style={{ marginLeft: 6, color: '#64748b', textDecoration: 'line-through', fontSize: 12 }}>
+                    ₹{formatPrice(baseTotal)}
+                  </span>
+                )}
+              </span>
+            </div>
           </aside>
         </div>
       </section>
@@ -2589,6 +2704,83 @@ function AdminDashboard({ bookings, packages, transfers, onUpdateStatus, isSuper
   )
 }
 
+function buildTourWhatsAppUrl(b) {
+  const digits = String(b.mobile || '').replace(/\D/g, '').slice(-10)
+  if (!digits) return ''
+  const lines = [
+    `Hello ${b.name},`,
+    `This is regarding your SDR Tours & Travels tour booking *${b.ref}*.`,
+    `Package: ${b.packageTitle}`,
+    `Departure: ${b.date}`,
+    `Travellers: ${b.adults} adult(s)${b.children > 0 ? `, ${b.children} child(ren)` : ''}`,
+    `Status: ${b.status}`,
+    b.notes ? `Details: ${b.notes}` : '',
+    `Helpdesk: +91 87124 14494`,
+  ].filter(Boolean)
+  return `https://wa.me/91${digits}?text=${encodeURIComponent(lines.join('\n'))}`
+}
+
+function openTourReceiptWindow(b) {
+  const rows = [
+    ['Booking Reference', b.ref],
+    ['Status', b.status],
+    ['Customer Name', b.name],
+    ['Mobile', `+91 ${b.mobile}`],
+    ['Email', b.email],
+    ['Tour Package', b.packageTitle],
+    ['Departure Date', b.date],
+    ['Travellers', `${b.adults} Adult(s)${b.children > 0 ? `, ${b.children} Child(ren)` : ''}`],
+    ['Details / Notes', b.notes || '—'],
+  ]
+  const rowsHtml = rows
+    .map(([k, v]) => `<tr><td class="k">${escHtml(k)}</td><td class="v">${escHtml(v)}</td></tr>`)
+    .join('')
+  const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Tour Receipt ${escHtml(b.ref)} — SDR Tours & Travels</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;background:#f3f6fb;margin:0;padding:24px;color:#0f172a}
+    .card{max-width:680px;margin:0 auto;background:#fff;border:1px solid #dbe5f2;border-radius:12px;overflow:hidden}
+    .head{background:linear-gradient(120deg,#072452,#0f4ea3);color:#fff;padding:22px 26px;display:flex;justify-content:space-between;align-items:center}
+    .head h1{margin:0;font-size:20px}
+    .head p{margin:4px 0 0;font-size:12px;opacity:.85}
+    .ref{text-align:right;font-size:12px}
+    .ref strong{display:block;font-size:16px;letter-spacing:.04em}
+    table{width:100%;border-collapse:collapse}
+    td{padding:10px 26px;border-bottom:1px solid #e6edf5;font-size:13px}
+    td.k{color:#64748b;width:36%}
+    td.v{font-weight:600;color:#0f172a}
+    .foot{padding:16px 26px;background:#f8fafd;font-size:12px;color:#475569;display:flex;justify-content:space-between;align-items:center}
+    .print-btn{padding:8px 14px;border:0;border-radius:8px;background:#0f4ea3;color:#fff;font-weight:700;cursor:pointer}
+    @media print{body{background:#fff;padding:0}.card{border:0}.print-btn{display:none}}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <div><h1>SDR Tours and Travels</h1><p>Tour Booking Receipt · All Over India</p></div>
+      <div class="ref">BOOKING ID<strong>${escHtml(b.ref)}</strong></div>
+    </div>
+    <table>${rowsHtml}</table>
+    <div class="foot">
+      <span>Helpdesk: <strong>+91 87124 14494</strong> · sdrtravels.official@gmail.com</span>
+      <button class="print-btn" onclick="window.print()">Print / Save PDF</button>
+    </div>
+  </div>
+</body>
+</html>`
+  const win = window.open('', '_blank', 'width=760,height=820')
+  if (!win) {
+    showToast('Please allow pop-ups to download the receipt')
+    return
+  }
+  win.document.open()
+  win.document.write(html)
+  win.document.close()
+}
+
 function AdminBookings({ bookings, onUpdateStatus }) {
   const [filter, setFilter] = useState('ALL')
   const [query, setQuery] = useState('')
@@ -2609,11 +2801,18 @@ function AdminBookings({ bookings, onUpdateStatus }) {
         <button
           className="button button-dark"
           onClick={() => {
-            const csv = ['Reference,Name,Mobile,Email,Package,Date,Adults,Children,Status', ...bookings.map((r) => `${r.ref},${r.name},${r.mobile},${r.email},${r.packageTitle},${r.date},${r.adults},${r.children},${r.status}`)].join('\n')
+            const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
+            const csv = [
+              'Reference,Name,Mobile,Email,Package,Date,Adults,Children,Status,Notes',
+              ...visible.map((r) => [r.ref, r.name, r.mobile, r.email, r.packageTitle, r.date, r.adults, r.children, r.status, r.notes || ''].map(esc).join(',')),
+            ].join('\n')
             const a = document.createElement('a')
-            a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-            a.download = 'sdr-tours-bookings.csv'
+            const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
+            a.href = url
+            a.download = `sdr-tours-bookings-${new Date().toISOString().slice(0, 10)}.csv`
             a.click()
+            URL.revokeObjectURL(url)
+            showToast(`Exported ${visible.length} tour booking(s)`)
           }}
         >
           <Download size={15} /> Export CSV
@@ -2651,7 +2850,14 @@ function AdminBookings({ bookings, onUpdateStatus }) {
                       </div>
                     </div>
                   </td>
-                  <td><span className="package-cell-title">{b.packageTitle}</span></td>
+                  <td>
+                    <span className="package-cell-title">{b.packageTitle}</span>
+                    {b.notes && (
+                      <small style={{ display: 'block', color: '#475569', fontSize: 11.5, marginTop: 2, maxWidth: 260, whiteSpace: 'normal' }}>
+                        {b.notes}
+                      </small>
+                    )}
+                  </td>
                   <td>{new Date(`${b.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
                   <td>
                     <span className="pax-cell">
@@ -2662,14 +2868,17 @@ function AdminBookings({ bookings, onUpdateStatus }) {
                   <td><span className={`status-pill status-${b.status.toLowerCase()}`}>{b.status}</span></td>
                   <td><span className="ref-badge">{b.ref}</span></td>
                   <td>
-                    {b.status === 'PENDING' ? (
-                      <span className="table-actions">
-                        <button className="action-btn action-confirm" title="Confirm booking" onClick={() => onUpdateStatus(b.ref, 'CONFIRMED')}><Check size={14} /> Confirm</button>
-                        <button className="action-btn action-reject" title="Reject booking" onClick={() => onUpdateStatus(b.ref, 'REJECTED')}><X size={14} /></button>
-                      </span>
-                    ) : (
-                      <a className="action-btn" href={`tel:+91${b.mobile}`} title={`Call ${b.name}`}><Phone size={13} /> Call</a>
-                    )}
+                    <span className="table-actions">
+                      {b.status === 'PENDING' && (
+                        <>
+                          <button className="action-btn action-confirm" title="Confirm booking" onClick={() => onUpdateStatus(b.ref, 'CONFIRMED')}><Check size={14} /> Confirm</button>
+                          <button className="action-btn action-reject" title="Reject booking" onClick={() => onUpdateStatus(b.ref, 'REJECTED')}><X size={14} /></button>
+                        </>
+                      )}
+                      <a className="action-btn" href={`tel:+91${b.mobile}`} title={`Call ${b.name}`}><Phone size={13} /></a>
+                      <a className="action-btn" href={buildTourWhatsAppUrl(b)} target="_blank" rel="noreferrer" title="Send WhatsApp update" style={{ color: '#15803d' }}><MessageCircle size={13} /></a>
+                      <button className="action-btn" title="Download / Print receipt" onClick={() => openTourReceiptWindow(b)}><Download size={13} /> Receipt</button>
+                    </span>
                   </td>
                 </tr>
               ))}
