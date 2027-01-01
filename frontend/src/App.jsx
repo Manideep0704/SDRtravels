@@ -60,7 +60,7 @@ function PublicLayout({ children }) {
             <p>Guided small-group tours and private transfers across all regions of India.</p>
             <div className="socials">
               <a aria-label="Instagram" href="https://instagram.com"><Instagram size={16} /></a>
-              <a aria-label="Email" href="mailto:hello@sdrtours.travel"><Mail size={16} /></a>
+              <a aria-label="Email" href="mailto:sdrtravels.official@gmail.com"><Mail size={16} /></a>
             </div>
           </div>
           <div>
@@ -81,7 +81,7 @@ function PublicLayout({ children }) {
           <div className="footer-note">
             <p className="footer-heading">Get in Touch</p>
             <a href="tel:+918712414494">+91 87124 14494</a>
-            <a href="mailto:hello@sdrtours.travel">hello@sdrtours.travel</a>
+            <a href="mailto:sdrtravels.official@gmail.com">sdrtravels.official@gmail.com</a>
             <span>Mon–Sat · 9:30 AM – 6:30 PM IST</span>
           </div>
         </div>
@@ -1158,7 +1158,7 @@ function ContactPage() {
           <span className="section-label">Contact</span>
           <h1>Talk to our trip team</h1>
           <p>Questions about group departures, private family tours, or custom itineraries? Send us a message or call Monday to Saturday.</p>
-          <a className="contact-email" href="mailto:hello@sdrtours.travel">hello@sdrtours.travel <ArrowUpRight size={16} /></a>
+          <a className="contact-email" href="mailto:sdrtravels.official@gmail.com">sdrtravels.official@gmail.com <ArrowUpRight size={16} /></a>
         </div>
         <form className="contact-form" onSubmit={submit}>
           {sent ? (
@@ -3441,7 +3441,7 @@ function AdminSettings() {
             <div><span>Brand Name</span><strong>SDR Tours &amp; Travels</strong></div>
             <div><span>Coverage</span><strong>All Over India</strong></div>
             <div><span>Contact Phone</span><strong>+91 87124 14494</strong></div>
-            <div><span>Support Email</span><strong>hello@sdrtours.travel</strong></div>
+            <div><span>Support Email</span><strong>sdrtravels.official@gmail.com</strong></div>
           </div>
         </div>
         <div className="admin-panel admin-settings-card">
@@ -4293,7 +4293,7 @@ function PoliciesPage() {
       points: [
         'Your name, mobile number, and email are used strictly to process your tour or cab booking and share trip updates.',
         'We never sell, rent, or share traveller contact details with third-party marketers.',
-        'For booking updates, corrections, or data removal requests, call +91 87124 14494 or email hello@sdrtours.travel.',
+        'For booking updates, corrections, or data removal requests, call +91 87124 14494 or email sdrtravels.official@gmail.com.',
       ],
     },
   ]
