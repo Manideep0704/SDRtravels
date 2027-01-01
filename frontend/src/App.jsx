@@ -1096,13 +1096,41 @@ function TrackPage() {
           <div className="track-result">
             <div className="result-top">
               <div><small>REFERENCE</small><strong>{booking.ref}</strong></div>
-              <span className={`status-pill status-${booking.status.toLowerCase()}`}>{booking.status}</span>
+              <span className={`status-pill status-${booking.status.toLowerCase()}`}>
+                {booking.status === 'ON_TRIP' ? 'ON TRIP' : booking.status}
+              </span>
             </div>
             <h3>{booking.packageTitle}</h3>
             <div className="result-details">
               <span><CalendarDays size={15} />{new Date(`${booking.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
               <span><Users size={15} />{booking.adults + booking.children} traveller{booking.adults + booking.children === 1 ? '' : 's'}</span>
             </div>
+            {booking.assignedAgentName && (
+              <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 10, background: '#f4f8ff', border: '1px solid #d7e5fb', fontSize: 13, color: '#0f2d5c' }}>
+                <strong>Driver:</strong> {booking.assignedAgentName}
+                {(booking.assignedVehicleName || booking.assignedVehicleNumber) && (
+                  <span> · {[booking.assignedVehicleName, booking.assignedVehicleNumber].filter(Boolean).join(' · ')}</span>
+                )}
+              </div>
+            )}
+            {booking.pickupOtp && (booking.status === 'CONFIRMED' || booking.status === 'ON_TRIP') && (
+              <div style={{ marginTop: 12, padding: '12px 16px', borderRadius: 12, background: 'linear-gradient(135deg,#eef6ff 0%,#e0edff 100%)', border: '1.5px solid #93b4e3', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <div>
+                  <small style={{ display: 'block', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.06em', color: '#0f4ea3' }}>PICKUP OTP</small>
+                  <span style={{ fontSize: 12, color: '#334155' }}>Share with your driver only when boarding</span>
+                </div>
+                <strong style={{ fontFamily: 'Manrope, monospace', fontSize: 26, fontWeight: 800, letterSpacing: '0.2em', color: '#072452' }}>
+                  {booking.pickupOtp}
+                </strong>
+              </div>
+            )}
+            {booking.packageId === 'transfer' && booking.status === 'COMPLETED' && (
+              <div style={{ marginTop: 14 }}>
+                <Link className="button button-dark" to={`/rate?ref=${booking.ref}`}>
+                  <Star size={15} /> Rate Your Driver
+                </Link>
+              </div>
+            )}
             <p className="result-note">Need to update your group count or departure date? Call us at +91 87124 14494.</p>
           </div>
         )}

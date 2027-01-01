@@ -131,6 +131,7 @@ def track_booking(ref: Optional[str] = Query(default=None), mobile: str = Query(
                 "SELECT * FROM transfers WHERE UPPER(ref) = ?", (normalized_ref,)
             ).fetchone()
             if t and _normalize_mobile(t["mobile"]) == mobile_digits:
+                tk = t.keys()
                 return BookingOut(
                     ref=t["ref"],
                     name=t["name"],
@@ -143,6 +144,10 @@ def track_booking(ref: Optional[str] = Query(default=None), mobile: str = Query(
                     adults=t["passengers"],
                     children=0,
                     status=t["status"],
+                    pickupOtp=t["pickup_otp"] if "pickup_otp" in tk else None,
+                    assignedAgentName=t["assigned_agent_name"] if "assigned_agent_name" in tk else None,
+                    assignedVehicleName=t["assigned_vehicle_name"] if "assigned_vehicle_name" in tk else None,
+                    assignedVehicleNumber=t["assigned_vehicle_number"] if "assigned_vehicle_number" in tk else None,
                     createdAt=t["created_at"],
                 )
         else:
@@ -158,6 +163,7 @@ def track_booking(ref: Optional[str] = Query(default=None), mobile: str = Query(
                     matches.append(_row_to_booking(row))
             for t in transfers:
                 if _normalize_mobile(t["mobile"]) == mobile_digits:
+                    tk = t.keys()
                     matches.append(
                         BookingOut(
                             ref=t["ref"],
@@ -171,6 +177,10 @@ def track_booking(ref: Optional[str] = Query(default=None), mobile: str = Query(
                             adults=t["passengers"],
                             children=0,
                             status=t["status"],
+                            pickupOtp=t["pickup_otp"] if "pickup_otp" in tk else None,
+                            assignedAgentName=t["assigned_agent_name"] if "assigned_agent_name" in tk else None,
+                            assignedVehicleName=t["assigned_vehicle_name"] if "assigned_vehicle_name" in tk else None,
+                            assignedVehicleNumber=t["assigned_vehicle_number"] if "assigned_vehicle_number" in tk else None,
                             createdAt=t["created_at"],
                         )
                     )

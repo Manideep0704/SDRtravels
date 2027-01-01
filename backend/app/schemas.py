@@ -108,7 +108,11 @@ class BookingOut(BaseModel):
     date: str
     adults: int
     children: int
-    status: Literal["PENDING", "CONFIRMED", "REJECTED", "NEW", "CONTACTED", "CANCELLED"]
+    status: Literal["PENDING", "CONFIRMED", "REJECTED", "NEW", "CONTACTED", "ON_TRIP", "COMPLETED", "CANCELLED"]
+    pickupOtp: Optional[str] = None
+    assignedAgentName: Optional[str] = None
+    assignedVehicleName: Optional[str] = None
+    assignedVehicleNumber: Optional[str] = None
     createdAt: str
 
 
