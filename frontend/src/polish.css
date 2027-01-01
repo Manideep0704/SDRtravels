@@ -4983,3 +4983,256 @@ textarea:focus-visible {
   background: #eaf2fd;
   color: var(--brand-primary);
 }
+
+/* Global Fluid Responsive Layout (Mobile, Tablet, Laptop, Desktop) */
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+img,
+svg,
+iframe,
+video {
+  max-width: 100%;
+}
+
+.container {
+  width: min(100% - clamp(24px, 5vw, 64px), 1240px);
+  margin-inline: auto;
+}
+
+.admin-main,
+.admin-content,
+.admin-panel,
+.table-panel,
+.cab-form-card,
+.cab-summary-card,
+.cab-input-box {
+  min-width: 0;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-page-heading h1 {
+  font-size: clamp(22px, 3vw, 30px);
+}
+
+.cab-hero h1 {
+  font-size: clamp(26px, 4vw, 42px);
+}
+
+.cab-card-head,
+.cab-subhead > div {
+  gap: 12px;
+}
+
+.trip-type-toggle {
+  flex-wrap: wrap;
+}
+
+/* Large Tablets & Small Laptops */
+@media (max-width: 1180px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cab-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cab-summary-card {
+    position: static;
+  }
+}
+
+/* Tablets */
+@media (max-width: 900px) {
+  .cab-route-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .cab-swap-btn {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+
+  .cab-dates-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cab-fleet-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .table-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .table-toolbar-right {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .table-search {
+    flex: 1;
+    min-width: 180px;
+  }
+
+  .admin-page-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .admin-head-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
+/* Mobile Phones */
+@media (max-width: 640px) {
+  .stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .cab-dates-grid,
+  .cab-fleet-grid,
+  .field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cab-card-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .trip-type-toggle {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .trip-type-toggle button {
+    width: 100%;
+    text-align: center;
+    justify-content: center;
+    padding-inline: 10px;
+    font-size: 12.5px;
+  }
+
+  .cab-form-card,
+  .cab-summary-card {
+    padding: 16px;
+    border-radius: 14px;
+  }
+
+  .cab-trust-pills {
+    gap: 6px;
+  }
+
+  .cab-trust-pills span,
+  .cab-price-trigger {
+    font-size: 11.5px;
+    padding: 5px 10px;
+  }
+
+  .admin-tabs {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-tabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .admin-topbar {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+
+  .admin-topbar-right {
+    gap: 6px;
+  }
+
+  .admin-login-card {
+    padding: 22px 18px;
+  }
+
+  .offer-modal-backdrop {
+    padding: 12px;
+    align-items: center;
+  }
+
+  .cab-price-modal {
+    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .cab-tariff-body {
+    max-height: none;
+    flex: 1;
+    overflow-y: auto;
+  }
+
+  .cab-fleet-top {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .cab-fleet-top em {
+    margin-left: 0 !important;
+  }
+
+  .sdr-toast {
+    width: calc(100% - 24px);
+    max-width: 420px;
+    justify-content: center;
+    text-align: center;
+    bottom: 14px;
+    font-size: 12.5px;
+  }
+
+  .offer-reopen-pill {
+    left: 12px;
+    bottom: 12px;
+    padding: 8px 13px;
+    font-size: 12px;
+  }
+}
+
+/* Very Small Phones */
+@media (max-width: 400px) {
+  .container {
+    width: calc(100% - 20px);
+  }
+
+  .cab-estimate-amount {
+    font-size: 20px;
+  }
+
+  .cab-success-ref strong {
+    font-size: 17px;
+  }
+}
